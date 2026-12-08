@@ -1,0 +1,19 @@
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = ["venv", "staticfiles", "static/vendor", "*/migrations/*"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "C4", "SIM"]
+
+[tool.ruff.lint.per-file-ignores]
+"netmap/settings/*.py" = ["F403", "F405"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["accounts", "maps", "netmap"]
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "netmap.settings.dev"
+testpaths = ["maps/tests"]
+python_files = ["test_*.py"]
+addopts = "-q"
