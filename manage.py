@@ -9,9 +9,7 @@ def main() -> None:
     try:
         from django.core.management import execute_from_command_line
     except ImportError as error:
-        raise ImportError(
-            "Django не найден. Запусти start.bat"
-        ) from error
+        raise ImportError("Django не найден. Запусти start.bat") from error
     execute_from_command_line(sys.argv)
 
 

@@ -1,4 +1,4 @@
-#Настройки Dev режима
+# Настройки Dev режима
 
 from .base import *
 from .base import env, env_bool, env_list

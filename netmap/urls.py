@@ -1,4 +1,4 @@
-#Корневые маршруты
+# Корневые маршруты
 
 from django.urls import URLPattern, URLResolver
 

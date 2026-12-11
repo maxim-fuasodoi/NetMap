@@ -24,9 +24,7 @@ def validate_label(value: str) -> None:
 
 def validate_description(value: str) -> None:
     if len((value or "").strip()) > DESCRIPTION_MAX:
-        raise ValidationError(
-            f"Описание не длиннее {DESCRIPTION_MAX} символов.", code="too_long"
-        )
+        raise ValidationError(f"Описание не длиннее {DESCRIPTION_MAX} символов.", code="too_long")
 
 
 def validate_coordinate(value: float) -> None:

@@ -1,4 +1,4 @@
-#Настройки Prod режима
+# Настройки Prod режима
 
 from django.core.exceptions import ImproperlyConfigured
 
