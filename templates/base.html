@@ -13,7 +13,8 @@
 <canvas id="app-background" aria-hidden="true"
         class="app-background {% if not user.is_authenticated %}app-background--dark{% endif %}"></canvas>
 
-<div class="app-shell {% if not user.is_authenticated %}app-shell--plain{% endif %}">
+<div class="app-shell {% if not user.is_authenticated %}app-shell--plain{% endif %} {% block shell_class %}{% endblock %}">
+  {% block nav %}
   {% if user.is_authenticated %}
     <nav class="app-nav">
       <a class="nav-brand" href="{% url 'maps:list' %}">
@@ -47,6 +48,7 @@
       </div>
     </nav>
   {% endif %}
+  {% endblock %}
 
   <main class="app-main">{% block content %}{% endblock %}</main>
 </div>
