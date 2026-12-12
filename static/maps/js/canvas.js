@@ -172,7 +172,7 @@ function createCanvas(config, palette) {
   function scheduleAutosave() {
     clearTimeout(autosaveTimer);
     if (!autosaveToggle.checked || dirty.size === 0) return;
-    autosaveTimer = window.setTimeout(savePositions, AUTOSAVE_DELAY);
+    autosaveTimer = window.setTimeout(() => savePositions({ silent: true }), AUTOSAVE_DELAY);
   }
 
   function markMoved(nodeId, x, y) {
@@ -181,7 +181,8 @@ function createCanvas(config, palette) {
     scheduleAutosave();
   }
 
-  async function savePositions() {
+  async function savePositions(options = {}) {
+    const silent = options.silent === true;
     if (dirty.size === 0 || saving) return;
     saving = true;
     updateSaveControls();
@@ -189,16 +190,23 @@ function createCanvas(config, palette) {
     try {
       await NetMapApi.post(config.positionsUrl, { positions });
       for (const { id, x, y } of positions) {
+        const pending = dirty.get(id);
+        if (pending && pending.x === x && pending.y === y) {
+          dirty.delete(id);
+        }
         const record = graph.nodes.find((node) => node.id === id);
         if (record) {
           record.x = x;
           record.y = y;
         }
       }
-      dirty.clear();
-      NetMapUi.toast("Расположение сохранено.", "success");
+      if (!silent && dirty.size === 0) {
+        NetMapUi.toast("Расположение сохранено.", "success");
+      }
     } catch (error) {
-      NetMapUi.toast(error.message || "Не удалось сохранить расположение.", "error");
+      if (!silent) {
+        NetMapUi.toast(error.message || "Не удалось сохранить расположение.", "error");
+      }
     } finally {
       saving = false;
       updateSaveControls();
@@ -243,7 +251,7 @@ function createCanvas(config, palette) {
   document.getElementById("zoom-in").addEventListener("click", () => zoomBy(1.25));
   document.getElementById("zoom-out").addEventListener("click", () => zoomBy(0.8));
   document.getElementById("zoom-fit").addEventListener("click", fitView);
-  saveButton.addEventListener("click", savePositions);
+  saveButton.addEventListener("click", () => savePositions());
   autosaveToggle.addEventListener("change", scheduleAutosave);
 
   new ResizeObserver(() => cy.resize()).observe(holder);

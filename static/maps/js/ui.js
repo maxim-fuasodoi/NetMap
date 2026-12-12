@@ -3,11 +3,22 @@
 const TOAST_DELAY = { error: 8000, warning: 6000 };
 const TOAST_DEFAULT_DELAY = 4000;
 
+function dismissToast(element) {
+  if (element.dataset.closing) return;
+  element.dataset.closing = "true";
+  const animation = element.animate([{ opacity: 1 }, { opacity: 0 }], {
+    duration: 150,
+    easing: "ease-in",
+  });
+  animation.onfinish = () => element.remove();
+}
+
 function showToast(message, level = "info") {
   const stack = document.getElementById("toast-stack");
-  if (!stack) return;
+  if (!stack || !message) return;
+
   const element = document.createElement("div");
-  element.className = "app-toast toast";
+  element.className = "app-toast";
   element.dataset.level = level;
   element.setAttribute("role", "status");
 
@@ -19,26 +30,36 @@ function showToast(message, level = "info") {
   closeButton.type = "button";
   closeButton.className = "btn-close";
   closeButton.setAttribute("aria-label", "Закрыть");
-  closeButton.addEventListener("click", () => toast.hide());
 
   element.append(body, closeButton);
   stack.appendChild(element);
+  element.animate(
+    [{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }],
+    { duration: 180, easing: "ease-out" },
+  );
 
-  const toast = new bootstrap.Toast(element, { delay: TOAST_DELAY[level] ?? TOAST_DEFAULT_DELAY });
-  element.addEventListener("hidden.bs.toast", () => element.remove());
-  toast.show();
+  const timer = window.setTimeout(
+    () => dismissToast(element),
+    TOAST_DELAY[level] ?? TOAST_DEFAULT_DELAY,
+  );
+  closeButton.addEventListener("click", () => {
+    window.clearTimeout(timer);
+    dismissToast(element);
+  });
+}
+
+function showServerToasts() {
+  document.querySelectorAll("#toast-stack .app-toast").forEach((element) => {
+    const body = element.querySelector(".app-toast-body");
+    const level = element.dataset.level ?? "info";
+    element.remove();
+    if (body && body.textContent.trim()) {
+      showToast(body.textContent.trim(), level);
+    }
+  });
 }
 
 const NetMapUi = { toast: showToast };
-
-function showServerToasts() {
-  document.querySelectorAll(".app-toast").forEach((element) => {
-    const delay = TOAST_DELAY[element.dataset.level] ?? TOAST_DEFAULT_DELAY;
-    const toast = new bootstrap.Toast(element, { delay });
-    element.addEventListener("hidden.bs.toast", () => element.remove());
-    toast.show();
-  });
-}
 
 function initConfirm() {
   const modal = document.getElementById("confirm-modal");
