@@ -1,10 +1,12 @@
 # Проверки сервиса карт
 
 import uuid
+from datetime import timedelta
 
 import pytest
 from django.core.exceptions import ValidationError
 from django.db.models.signals import post_delete
+from django.utils import timezone
 
 from maps import services
 from maps.models import Link, Map, Node
@@ -56,11 +58,14 @@ def test_get_map_rejects_missing(user):
 
 
 def test_update_map_changes_fields_and_timestamp(user, network_map):
-    before = network_map.updated_at
+    old = timezone.now() - timedelta(days=1)
+    Map.objects.filter(id=network_map.id).update(updated_at=old)
+
     updated = services.update_map(user, network_map.id, name="  Склад  ", description="Готово")
+
     assert updated.name == "Склад"
     assert updated.description == "Готово"
-    assert updated.updated_at > before
+    assert updated.updated_at > old
 
 
 def test_update_map_rejects_foreign(user, other_map):

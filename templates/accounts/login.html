@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Вход — NetMapX{% endblock %}
+{% block content %}
+<div class="auth-screen">
+  <div class="auth-card">
+    <aside class="auth-aside">
+      <span class="brand-mark brand-mark--lg">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <circle cx="6" cy="7" r="2.4"/><circle cx="18" cy="7" r="2.4"/><circle cx="12" cy="18" r="2.4"/>
+          <path d="M8.4 7h7.2M7.4 9.2l3.3 6.4M16.6 9.2l-3.3 6.4"/>
+        </svg>
+      </span>
+      <h1 class="auth-brand-title">NetMapX</h1>
+      <p class="auth-brand-text">Схемы компьютерных сетей</p>
+    </aside>
+
+    <form class="auth-form" method="post">
+      {% csrf_token %}
+      <h2 class="auth-title">Вход</h2>
+      {% if form.non_field_errors %}
+        <div class="app-alert app-alert--danger">{{ form.non_field_errors.0 }}</div>
+      {% endif %}
+      {% include "includes/field.html" with field=form.username %}
+      {% include "includes/field.html" with field=form.password %}
+      <input type="hidden" name="next" value="{{ next }}">
+      <button class="btn btn-primary" type="submit">Войти</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+{% block title %}Карты — NetMapX{% endblock %}
+{% block content %}
+<div class="screen">
+  <div class="screen-toolbar">
+    <h1 class="screen-title">Мои карты</h1>
+    <button class="btn btn-primary" type="button"
+            data-map-url="{% url 'maps:new' %}" data-map-title="Новая карта">Новая карта</button>
+  </div>
+
+  <div class="screen-body">
+    <section class="panel">
+      <div class="panel-head">
+        <h2 class="panel-title">Карты</h2>
+        <span class="count-pill">{{ maps|length }}</span>
+      </div>
+
+      {% if maps %}
+        <div class="table-scroll">
+          <table class="table app-table">
+            <thead>
+              <tr>
+                <th>Название</th>
+                <th>Изменена</th>
+                <th>Узлов</th>
+                <th class="text-end">Действия</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for map in maps %}
+                <tr>
+                  <td>
+                    <div class="map-name truncate">{{ map.name }}</div>
+                    {% if map.description %}
+                      <div class="map-desc truncate">{{ map.description }}</div>
+                    {% endif %}
+                  </td>
+                  <td class="mono">{{ map.updated_at|date:"d.m.Y H:i" }}</td>
+                  <td><span class="count-pill">{{ map.nodes_count }}</span></td>
+                  <td>
+                    <div class="row-actions">
+                      <button class="btn btn-ghost btn-sm" type="button"
+                              data-map-url="{% url 'maps:edit' map.id %}"
+                              data-map-title="Изменить карту"
+                              data-map-name="{{ map.name }}"
+                              data-map-description="{{ map.description }}">Изменить</button>
+                      <button class="btn btn-ghost btn-icon" type="button" title="Удалить карту"
+                              aria-label="Удалить карту"
+                              data-confirm-url="{% url 'maps:delete' map.id %}"
+                              data-confirm-title="Удалить карту?"
+                              data-confirm-label="Удалить карту"
+                              data-confirm-text="Карта «{{ map.name }}» будет удалена вместе с {{ map.nodes_count }} узл{{ map.nodes_count|pluralize:'ом,ами,ами' }} и {{ map.links_count }} связ{{ map.links_count|pluralize:'ью,ями,ями' }}. Отменить это действие нельзя.">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                          <path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13M10 11v6M14 11v6"/>
+                        </svg>
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <div class="panel-body">
+          <div class="empty-state">
+            <span class="empty-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                <circle cx="6" cy="7" r="2.4"/><circle cx="18" cy="7" r="2.4"/><circle cx="12" cy="18" r="2.4"/>
+                <path d="M8.4 7h7.2M7.4 9.2l3.3 6.4M16.6 9.2l-3.3 6.4"/>
+              </svg>
+            </span>
+            <h3 class="empty-title">Карт пока нет</h3>
+            <p class="empty-text">Создайте первую карту, чтобы разместить на ней устройства и соединить их связями.</p>
+            <button class="btn btn-primary" type="button"
+                    data-map-url="{% url 'maps:new' %}" data-map-title="Новая карта">Создать карту</button>
+          </div>
+        </div>
+      {% endif %}
+    </section>
+  </div>
+</div>
+{% endblock %}
+
+{% block modals %}
+<div class="modal fade" id="map-modal" tabindex="-1" aria-hidden="true"
+     {% if modal_open %}data-auto-open="true"{% endif %}>
+  <div class="modal-dialog modal-dialog-centered">
+    <form class="modal-content" method="post" id="map-form"
+          action="{% if editing_map %}{% url 'maps:edit' editing_map.id %}{% else %}{% url 'maps:new' %}{% endif %}">
+      {% csrf_token %}
+      <div class="modal-header">
+        <h2 class="modal-title" id="map-modal-title">
+          {% if editing_map %}Изменить карту{% else %}Новая карта{% endif %}
+        </h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Закрыть"></button>
+      </div>
+      <div class="modal-body">
+        {% include "includes/field.html" with field=form.name %}
+        {% include "includes/field.html" with field=form.description %}
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" data-bs-dismiss="modal">Отмена</button>
+        <button type="submit" class="btn btn-primary">Сохранить</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
