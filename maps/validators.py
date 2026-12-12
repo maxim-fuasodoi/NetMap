@@ -1,8 +1,10 @@
-# Проверки длин текста и координат
+# Проверки длин текста, координат, IP и идентификаторов
 
 import math
+from uuid import UUID
 
 from django.core.exceptions import ValidationError
+from django.core.validators import validate_ipv46_address
 
 NAME_MAX = 100
 LABEL_MAX = 100
@@ -32,3 +34,19 @@ def validate_coordinate(value: float) -> None:
         raise ValidationError("Координата должна быть числом.", code="invalid")
     if not math.isfinite(value):
         raise ValidationError("Координата должна быть конечным числом.", code="not_finite")
+
+
+def validate_ip(value: str) -> None:
+    try:
+        validate_ipv46_address(value)
+    except ValidationError as error:
+        raise ValidationError(
+            "Введите корректный IPv4 или IPv6 адрес.", code="invalid_ip"
+        ) from error
+
+
+def parse_uuid(value: str) -> UUID:
+    try:
+        return UUID(str(value))
+    except (ValueError, TypeError, AttributeError) as error:
+        raise ValidationError("Некорректный идентификатор.", code="invalid_id") from error
