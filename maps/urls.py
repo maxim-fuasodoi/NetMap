@@ -9,6 +9,7 @@ app_name = "maps"
 urlpatterns = [
     path("maps/", views.map_list, name="list"),
     path("maps/new/", views.map_create, name="new"),
+    path("maps/<uuid:map_id>/", views.map_canvas, name="canvas"),
     path("maps/<uuid:map_id>/edit/", views.map_edit, name="edit"),
     path("maps/<uuid:map_id>/delete/", views.map_delete, name="delete"),
     path("api/maps/<uuid:map_id>/graph/", api.graph, name="api-graph"),

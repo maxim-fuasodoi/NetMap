@@ -30,7 +30,7 @@
               {% for map in maps %}
                 <tr>
                   <td>
-                    <div class="map-name truncate">{{ map.name }}</div>
+                    <a class="map-name truncate d-block text-decoration-none" href="{% url 'maps:canvas' map.id %}">{{ map.name }}</a>
                     {% if map.description %}
                       <div class="map-desc truncate">{{ map.description }}</div>
                     {% endif %}

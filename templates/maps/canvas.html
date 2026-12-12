@@ -1,0 +1,158 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}{{ map_obj.name }} — NetMapX{% endblock %}
+{% block content %}
+<div class="canvas-screen">
+  <aside class="tool-sidebar">
+    <section class="sidebar-section">
+      <h2 class="section-title">Узлы</h2>
+      <div class="palette" id="node-palette">
+        {% for value, label in device_types %}
+          <button class="palette-item" type="button" draggable="true"
+                  data-brush="node" data-device-type="{{ value }}">
+            <span class="palette-icon">
+              {% with icon_path='maps/img/nodes/'|add:value|add:'.svg' %}
+                <img src="{% static icon_path %}" alt="">
+              {% endwith %}
+            </span>
+            {{ label }}
+          </button>
+        {% endfor %}
+      </div>
+      <p class="palette-hint">Перетащите на поле или выберите и кликните</p>
+    </section>
+
+    <section class="sidebar-section">
+      <h2 class="section-title">Связи</h2>
+      <div class="palette" id="link-palette">
+        {% for value, label in connection_types %}
+          <button class="palette-item" type="button"
+                  data-brush="link" data-connection-type="{{ value }}">
+            <span class="link-sample{% if value == 'wireless' %} link-sample--wireless{% elif value == 'other' %} link-sample--other{% endif %}"></span>
+            {{ label }}
+          </button>
+        {% endfor %}
+      </div>
+    </section>
+
+    <section class="sidebar-section">
+      <h2 class="section-title">Фильтр типов</h2>
+      {% for value, label in device_types %}
+        <label class="sidebar-check">
+          <input class="form-check-input" type="checkbox" checked data-filter-type="{{ value }}">
+          <span class="form-check-label">{{ label }}</span>
+        </label>
+      {% endfor %}
+      <button class="btn btn-ghost--dark btn-sm" type="button" id="filter-reset">Сброс</button>
+    </section>
+  </aside>
+
+  <div class="canvas-area">
+    <div class="canvas-toolbar">
+      <div class="search-field">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>
+        </svg>
+        <input type="search" class="form-control" id="node-search"
+               placeholder="Поиск по названию или IP" aria-label="Поиск узлов">
+      </div>
+      <span class="toolbar-sep"></span>
+      <button class="btn btn-ghost btn-tool" type="button" id="undo-button" disabled>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>
+        </svg>
+        Отменить
+      </button>
+      <div class="save-cluster">
+        <div class="form-check form-switch mb-0">
+          <input class="form-check-input" type="checkbox" role="switch" id="autosave-toggle" checked>
+          <label class="form-check-label" for="autosave-toggle">Автосохранение</label>
+        </div>
+        <button class="btn btn-primary btn-tool" type="button" id="save-positions" disabled>
+          Сохранить расположение
+          <span class="counter-badge" id="save-count" hidden>0</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="canvas-holder" id="canvas-holder">
+      <div class="canvas-graph" id="cy"></div>
+
+      <div class="canvas-empty" id="canvas-empty" hidden>
+        <div class="empty-state">
+          <span class="empty-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <circle cx="6" cy="7" r="2.4"/><circle cx="18" cy="7" r="2.4"/><circle cx="12" cy="18" r="2.4"/>
+              <path d="M8.4 7h7.2M7.4 9.2l3.3 6.4M16.6 9.2l-3.3 6.4"/>
+            </svg>
+          </span>
+          <h3 class="empty-title">Карта пуста</h3>
+          <p class="empty-text">Выберите устройство на панели слева и кликните по полю, чтобы добавить первый узел.</p>
+          <button class="btn btn-primary" type="button"
+                  data-brush="node" data-device-type="computer">Добавить узел</button>
+        </div>
+      </div>
+
+      <div class="brush-hint" id="brush-hint" hidden></div>
+
+      <div class="zoom-cluster">
+        <button class="btn btn-ghost btn-zoom" type="button" id="zoom-in" title="Приблизить">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <path d="M12 5v14M5 12h14"/>
+          </svg>
+        </button>
+        <button class="btn btn-ghost btn-zoom" type="button" id="zoom-out" title="Отдалить">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <path d="M5 12h14"/>
+          </svg>
+        </button>
+        <button class="btn btn-ghost btn-zoom" type="button" id="zoom-fit" title="Показать всю схему">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3"/>
+          </svg>
+        </button>
+      </div>
+
+      <details class="legend" open>
+        <summary class="legend-title">Легенда</summary>
+        <div class="legend-grid">
+          {% for value, label in device_types %}
+            <span class="legend-item">
+              <span class="legend-swatch device-{{ value }}"></span>{{ label }}
+            </span>
+          {% endfor %}
+        </div>
+        <div class="legend-lines">
+          {% for value, label in connection_types %}
+            <span class="legend-item">
+              <span class="link-sample{% if value == 'wireless' %} link-sample--wireless{% elif value == 'other' %} link-sample--other{% endif %}"></span>{{ label }}
+            </span>
+          {% endfor %}
+        </div>
+      </details>
+    </div>
+  </div>
+
+  <aside class="props-panel panel">
+    <div class="panel-head">
+      <h2 class="panel-title">Свойства</h2>
+      <span class="props-kind" id="props-kind" hidden></span>
+    </div>
+    <div class="panel-body" id="props-body">
+      <div class="props-empty" id="props-empty">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="m9 9 5 12 1.8-5.2L21 14Z"/>
+        </svg>
+        Выберите узел или связь, чтобы посмотреть и изменить характеристики.
+      </div>
+    </div>
+  </aside>
+</div>
+
+{{ canvas_config|json_script:"canvas-config" }}
+{% endblock %}
+
+{% block scripts %}
+<script src="{% static 'vendor/cytoscape/cytoscape.min.js' %}"></script>
+<script src="{% static 'maps/js/canvas.js' %}"></script>
+{% endblock %}

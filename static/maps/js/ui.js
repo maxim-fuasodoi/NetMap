@@ -3,7 +3,35 @@
 const TOAST_DELAY = { error: 8000, warning: 6000 };
 const TOAST_DEFAULT_DELAY = 4000;
 
-function showToasts() {
+function showToast(message, level = "info") {
+  const stack = document.getElementById("toast-stack");
+  if (!stack) return;
+  const element = document.createElement("div");
+  element.className = "app-toast toast";
+  element.dataset.level = level;
+  element.setAttribute("role", "status");
+
+  const body = document.createElement("div");
+  body.className = "app-toast-body";
+  body.textContent = message;
+
+  const closeButton = document.createElement("button");
+  closeButton.type = "button";
+  closeButton.className = "btn-close";
+  closeButton.setAttribute("aria-label", "Закрыть");
+  closeButton.addEventListener("click", () => toast.hide());
+
+  element.append(body, closeButton);
+  stack.appendChild(element);
+
+  const toast = new bootstrap.Toast(element, { delay: TOAST_DELAY[level] ?? TOAST_DEFAULT_DELAY });
+  element.addEventListener("hidden.bs.toast", () => element.remove());
+  toast.show();
+}
+
+const NetMapUi = { toast: showToast };
+
+function showServerToasts() {
   document.querySelectorAll(".app-toast").forEach((element) => {
     const delay = TOAST_DELAY[element.dataset.level] ?? TOAST_DEFAULT_DELAY;
     const toast = new bootstrap.Toast(element, { delay });
@@ -63,7 +91,7 @@ function openMarkedModals() {
 }
 
 document.addEventListener("DOMContentLoaded", () => {
-  showToasts();
+  showServerToasts();
   initConfirm();
   initMapForm();
   openMarkedModals();
