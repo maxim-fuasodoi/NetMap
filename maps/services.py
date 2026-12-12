@@ -53,6 +53,10 @@ def _touch_map(map_obj: Map) -> None:
     map_obj.save(update_fields=["updated_at"])
 
 
+def _ordered_pair(first: UUID, second: UUID) -> tuple[UUID, UUID]:
+    return (first, second) if str(first) < str(second) else (second, first)
+
+
 def _map_values(name: str, description: str) -> dict[str, str]:
     values = {"name": _clean_text(name), "description": _clean_text(description)}
     _validate_fields(values, {"name": validate_name, "description": validate_description})
@@ -71,6 +75,13 @@ def get_map(user: User, map_id: UUID) -> Map:
     if map_obj is None:
         raise NotFoundError("Карта не найдена.")
     return map_obj
+
+
+def get_graph(user: User, map_id: UUID) -> tuple[Map, QuerySet[Node], QuerySet[Link]]:
+    map_obj = get_map(user, map_id)
+    nodes = Node.objects.filter(map=map_obj).order_by("created_at")
+    links = Link.objects.filter(map=map_obj).order_by("created_at")
+    return map_obj, nodes, links
 
 
 @transaction.atomic
@@ -235,7 +246,7 @@ def _resolve_pair(user: User, map_obj: Map, first: UUID, second: UUID) -> tuple[
         if Node.objects.filter(map__owner=user, id=identifier).exists():
             raise ValidationError({field: "Узел не принадлежит этой карте."})
         raise NotFoundError("Узел не найден.")
-    low, high = (first, second) if str(first) < str(second) else (second, first)
+    low, high = _ordered_pair(first, second)
     return found[low], found[high]
 
 
@@ -298,3 +309,86 @@ def delete_link(user: User, link_id: UUID) -> None:
     map_obj = link.map
     link.delete()
     _touch_map(map_obj)
+
+
+@transaction.atomic
+def update_positions(user: User, map_id: UUID, positions: Any) -> int:
+    map_obj = get_map(user, map_id)
+    if not isinstance(positions, list):
+        raise ValidationError("Ожидался список позиций.")
+    cleaned: dict[UUID, tuple[float, float]] = {}
+    for item in positions:
+        if not isinstance(item, dict):
+            raise ValidationError("Позиция должна быть объектом.")
+        node_id = parse_uuid(item.get("id"))
+        x = item.get("x")
+        y = item.get("y")
+        validate_coordinate(x)
+        validate_coordinate(y)
+        cleaned[node_id] = (float(x), float(y))
+    found = {node.id: node for node in Node.objects.filter(map=map_obj, id__in=list(cleaned))}
+    if len(found) != len(cleaned):
+        raise NotFoundError("Один из узлов не найден на этой карте.")
+    changed = []
+    for node_id, (x, y) in cleaned.items():
+        node = found[node_id]
+        node.x = x
+        node.y = y
+        changed.append(node)
+    Node.objects.bulk_update(changed, ["x", "y"])
+    _touch_map(map_obj)
+    return len(changed)
+
+
+def _restore_link(map_obj: Map, node: Node, existing_ids: set[UUID], item: Any) -> Link | None:
+    if not isinstance(item, dict):
+        return None
+    try:
+        link_id = parse_uuid(item.get("id"))
+        first = parse_uuid(item.get("node_a"))
+        second = parse_uuid(item.get("node_b"))
+    except ValidationError:
+        return None
+    if node.id not in {first, second} or first == second:
+        return None
+    if first not in existing_ids or second not in existing_ids:
+        return None
+    values = _link_values(
+        {key: value for key, value in item.items() if key not in {"id", "node_a", "node_b"}},
+        partial=False,
+    )
+    low, high = _ordered_pair(first, second)
+    try:
+        return Link.objects.create(id=link_id, map=map_obj, node_a_id=low, node_b_id=high, **values)
+    except IntegrityError:
+        return None
+
+
+@transaction.atomic
+def restore_node(
+    user: User, map_id: UUID, node_data: Any, links_data: Any
+) -> tuple[Node, list[Link], int]:
+    map_obj = get_map(user, map_id)
+    if not isinstance(node_data, dict):
+        raise ValidationError("Ожидался объект узла.")
+    if not isinstance(links_data, list):
+        raise ValidationError("Ожидался список связей.")
+    node_id = parse_uuid(node_data.get("id"))
+    values = _node_values(
+        {key: value for key, value in node_data.items() if key != "id"}, partial=False
+    )
+    try:
+        node = Node.objects.create(id=node_id, map=map_obj, **values)
+    except IntegrityError as error:
+        raise ConflictError("Узел с таким идентификатором уже существует.") from error
+    existing_ids = set(Node.objects.filter(map=map_obj).values_list("id", flat=True))
+    restored: list[Link] = []
+    skipped = 0
+    for item in links_data:
+        link = _restore_link(map_obj, node, existing_ids, item)
+        if link is None:
+            skipped += 1
+        else:
+            restored.append(link)
+    _touch_map(map_obj)
+    return node, restored, skipped

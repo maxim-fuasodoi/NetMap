@@ -10,7 +10,7 @@ from django.core.exceptions import ValidationError
 from django.http import HttpRequest, JsonResponse
 
 from . import services
-from .models import Link, Node
+from .models import Link, Map, Node
 
 
 def json_error(message: str, status: int) -> JsonResponse:
@@ -60,6 +60,10 @@ def api_view(*methods: str) -> Callable:
     return decorator
 
 
+def map_payload(map_obj: Map) -> dict[str, Any]:
+    return {"id": str(map_obj.id), "name": map_obj.name, "description": map_obj.description}
+
+
 def node_payload(node: Node) -> dict[str, Any]:
     return {
         "id": str(node.id),
@@ -70,6 +74,29 @@ def node_payload(node: Node) -> dict[str, Any]:
         "x": node.x,
         "y": node.y,
     }
+
+
+def link_payload(link: Link) -> dict[str, Any]:
+    return {
+        "id": str(link.id),
+        "node_a": str(link.node_a_id),
+        "node_b": str(link.node_b_id),
+        "connection_type": link.connection_type,
+        "label": link.label,
+        "description": link.description,
+    }
+
+
+@api_view("GET")
+def graph(request: HttpRequest, map_id: UUID) -> JsonResponse:
+    map_obj, nodes, links = services.get_graph(request.user, map_id)
+    return JsonResponse(
+        {
+            "map": map_payload(map_obj),
+            "nodes": [node_payload(node) for node in nodes],
+            "links": [link_payload(link) for link in links],
+        }
+    )
 
 
 @api_view("POST")
@@ -86,17 +113,6 @@ def node_detail(request: HttpRequest, node_id: UUID) -> JsonResponse:
         return JsonResponse({"deleted_links": services.delete_node(request.user, node_id)})
     node = services.update_node(request.user, node_id, **json_body(request))
     return JsonResponse(node_payload(node))
-
-
-def link_payload(link: Link) -> dict[str, Any]:
-    return {
-        "id": str(link.id),
-        "node_a": str(link.node_a_id),
-        "node_b": str(link.node_b_id),
-        "connection_type": link.connection_type,
-        "label": link.label,
-        "description": link.description,
-    }
 
 
 @api_view("POST")
@@ -118,3 +134,26 @@ def link_detail(request: HttpRequest, link_id: UUID) -> JsonResponse:
         return JsonResponse({"deleted": True})
     link = services.update_link(request.user, link_id, **json_body(request))
     return JsonResponse(link_payload(link))
+
+
+@api_view("POST")
+def positions(request: HttpRequest, map_id: UUID) -> JsonResponse:
+    data = json_body(request)
+    saved = services.update_positions(request.user, map_id, data.get("positions"))
+    return JsonResponse({"saved": saved})
+
+
+@api_view("POST")
+def restore_node(request: HttpRequest, map_id: UUID) -> JsonResponse:
+    data = json_body(request)
+    node, restored, skipped = services.restore_node(
+        request.user, map_id, data.get("node"), data.get("links")
+    )
+    return JsonResponse(
+        {
+            "node": node_payload(node),
+            "links": [link_payload(link) for link in restored],
+            "skipped_links": skipped,
+        },
+        status=201,
+    )

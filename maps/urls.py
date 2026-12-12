@@ -11,8 +11,11 @@ urlpatterns = [
     path("maps/new/", views.map_create, name="new"),
     path("maps/<uuid:map_id>/edit/", views.map_edit, name="edit"),
     path("maps/<uuid:map_id>/delete/", views.map_delete, name="delete"),
+    path("api/maps/<uuid:map_id>/graph/", api.graph, name="api-graph"),
     path("api/maps/<uuid:map_id>/nodes/", api.node_create, name="api-node-create"),
     path("api/nodes/<uuid:node_id>/", api.node_detail, name="api-node-detail"),
     path("api/maps/<uuid:map_id>/links/", api.link_create, name="api-link-create"),
     path("api/links/<uuid:link_id>/", api.link_detail, name="api-link-detail"),
+    path("api/maps/<uuid:map_id>/positions/", api.positions, name="api-positions"),
+    path("api/maps/<uuid:map_id>/restore-node/", api.restore_node, name="api-restore-node"),
 ]
