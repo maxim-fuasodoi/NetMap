@@ -19,6 +19,12 @@ def other_user(db):
 
 
 @pytest.fixture
+def auth_client(client, user):
+    client.force_login(user)
+    return client
+
+
+@pytest.fixture
 def network_map(user):
     return Map.objects.create(owner=user, name="Офис")
 
