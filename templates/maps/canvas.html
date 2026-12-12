@@ -131,7 +131,41 @@
             </svg>
           </button>
         </div>
-        <div class="props-card-body" id="props-body"></div>
+        <div class="props-card-body" id="props-body">
+          <form id="node-form" hidden>
+            <div class="field-group">
+              <label class="form-label" for="node-name">Название</label>
+              <input class="form-control" type="text" id="node-name" name="name" maxlength="100" autocomplete="off">
+              <div class="invalid-feedback"></div>
+            </div>
+            <div class="field-group">
+              <label class="form-label" for="node-device-type">Тип устройства</label>
+              <select class="form-select" id="node-device-type" name="device_type">
+                {% for value, label in device_types %}
+                  <option value="{{ value }}">{{ label }}</option>
+                {% endfor %}
+              </select>
+              <div class="invalid-feedback"></div>
+            </div>
+            <div class="field-group">
+              <label class="form-label" for="node-ip">IP-адрес</label>
+              <input class="form-control mono" type="text" id="node-ip" name="ip_address" placeholder="Например, 192.168.1.10" autocomplete="off">
+              <div class="invalid-feedback"></div>
+            </div>
+            <div class="field-group">
+              <label class="form-label" for="node-description">Описание</label>
+              <textarea class="form-control" id="node-description" name="description" rows="3" maxlength="2000"></textarea>
+              <div class="invalid-feedback"></div>
+            </div>
+            <div class="field-group">
+              <span class="props-meta" id="node-coords"></span>
+            </div>
+            <div class="props-actions">
+              <button class="btn btn-primary btn-sm" type="submit">Сохранить</button>
+              <button class="btn btn-danger btn-sm" type="button" id="node-delete">Удалить</button>
+            </div>
+          </form>
+        </div>
       </aside>
 
       <div class="zoom-cluster">

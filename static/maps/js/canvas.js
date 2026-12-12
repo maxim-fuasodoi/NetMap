@@ -121,6 +121,7 @@ function createCanvas(config, palette) {
       data: {
         id: node.id,
         name: node.name,
+        deviceType: node.device_type,
         color: palette.devices[node.device_type] ?? palette.devices.other,
         icon: config.icons[node.device_type] ?? config.icons.other,
         record: node,
@@ -225,9 +226,109 @@ function createCanvas(config, palette) {
     if (!visible.empty()) cy.fit(visible, FIT_PADDING);
   }
 
+  function modelPosition(clientX, clientY) {
+    const rect = cy.container().getBoundingClientRect();
+    const zoom = cy.zoom();
+    const pan = cy.pan();
+    return {
+      x: (clientX - rect.left - pan.x) / zoom,
+      y: (clientY - rect.top - pan.y) / zoom,
+    };
+  }
+
+  function addNodeRecord(record) {
+    graph.nodes.push(record);
+    cy.add(nodeElement(record));
+    updateEmptyState();
+  }
+
+  function addLinkRecord(record) {
+    graph.links.push(record);
+    cy.add(linkElement(record));
+  }
+
+  function removeElement(id) {
+    const element = cy.getElementById(id);
+    const removedLinks = new Set();
+    if (!element.empty()) {
+      if (element.isNode()) {
+        element.connectedEdges().forEach((edge) => removedLinks.add(edge.id()));
+      }
+      element.remove();
+    }
+    graph.nodes = graph.nodes.filter((item) => item.id !== id);
+    graph.links = graph.links.filter((item) => item.id !== id && !removedLinks.has(item.id));
+    updateEmptyState();
+  }
+
+  function updateNodeRecord(record) {
+    const current = graph.nodes.find((item) => item.id === record.id);
+    if (current) Object.assign(current, record);
+    const element = cy.getElementById(record.id);
+    if (element.empty()) return;
+    element.data({
+      name: record.name,
+      deviceType: record.device_type,
+      color: palette.devices[record.device_type] ?? palette.devices.other,
+      icon: config.icons[record.device_type] ?? config.icons.other,
+    });
+  }
+
+  function updateLinkRecord(record) {
+    const current = graph.links.find((item) => item.id === record.id);
+    if (current) Object.assign(current, record);
+    const element = cy.getElementById(record.id);
+    if (element.empty()) return;
+    element.data({
+      label: record.label,
+      lineStyle: LINE_STYLES[record.connection_type] ?? "solid",
+    });
+    element.move({ source: record.node_a, target: record.node_b });
+  }
+
+  function selectElement(id) {
+    const element = cy.getElementById(id);
+    if (!element.empty()) element.select();
+  }
+
+  function clearSelection() {
+    cy.$(":selected").unselect();
+  }
+
+  function panToElement(id) {
+    const element = cy.getElementById(id);
+    if (element.empty()) return;
+    cy.animate(
+      { center: { eles: element }, zoom: Math.max(cy.zoom(), 0.9) },
+      { duration: 250 },
+    );
+  }
+
+  function applyTypeFilter(hiddenTypes) {
+    cy.batch(() => {
+      cy.nodes().forEach((node) => {
+        if (hiddenTypes.has(node.data("deviceType"))) node.hide();
+        else node.show();
+      });
+      cy.edges().forEach((edge) => {
+        if (edge.source().visible() && edge.target().visible()) edge.show();
+        else edge.hide();
+      });
+    });
+  }
+
+  function setPlacing(active) {
+    holder.classList.toggle("is-placing", active);
+  }
+
   cy.on("dragfree", "node", (event) => {
     const position = event.target.position();
     markMoved(event.target.id(), position.x, position.y);
+    document.dispatchEvent(
+      new CustomEvent("netmap:node-moved", {
+        detail: { id: event.target.id(), x: position.x, y: position.y },
+      }),
+    );
   });
 
   cy.on("tap", "node", (event) => {
@@ -244,7 +345,12 @@ function createCanvas(config, palette) {
 
   cy.on("tap", (event) => {
     if (event.target === cy) {
-      document.dispatchEvent(new CustomEvent("netmap:clear-selection"));
+      const pointer = event.originalEvent;
+      document.dispatchEvent(
+        new CustomEvent("netmap:canvas-tap", {
+          detail: modelPosition(pointer.clientX, pointer.clientY),
+        }),
+      );
     }
   });
 
@@ -271,8 +377,20 @@ function createCanvas(config, palette) {
     zoomBy,
     markMoved,
     graph: () => graph,
+    config: () => config,
     dirtyCount: () => dirty.size,
     detailUrl: (template, objectId) => template.replace(URL_SENTINEL, objectId),
+    modelPosition,
+    addNodeRecord,
+    addLinkRecord,
+    removeElement,
+    updateNodeRecord,
+    updateLinkRecord,
+    selectElement,
+    clearSelection,
+    panToElement,
+    applyTypeFilter,
+    setPlacing,
   };
 }
 
