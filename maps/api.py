@@ -10,7 +10,7 @@ from django.core.exceptions import ValidationError
 from django.http import HttpRequest, JsonResponse
 
 from . import services
-from .models import Node
+from .models import Link, Node
 
 
 def json_error(message: str, status: int) -> JsonResponse:
@@ -86,3 +86,35 @@ def node_detail(request: HttpRequest, node_id: UUID) -> JsonResponse:
         return JsonResponse({"deleted_links": services.delete_node(request.user, node_id)})
     node = services.update_node(request.user, node_id, **json_body(request))
     return JsonResponse(node_payload(node))
+
+
+def link_payload(link: Link) -> dict[str, Any]:
+    return {
+        "id": str(link.id),
+        "node_a": str(link.node_a_id),
+        "node_b": str(link.node_b_id),
+        "connection_type": link.connection_type,
+        "label": link.label,
+        "description": link.description,
+    }
+
+
+@api_view("POST")
+def link_create(request: HttpRequest, map_id: UUID) -> JsonResponse:
+    data = json_body(request)
+    link_id = data.pop("id", None)
+    node_a = data.pop("node_a", None)
+    node_b = data.pop("node_b", None)
+    link = services.create_link(
+        request.user, map_id, link_id=link_id, node_a=node_a, node_b=node_b, **data
+    )
+    return JsonResponse(link_payload(link), status=201)
+
+
+@api_view("PATCH", "DELETE")
+def link_detail(request: HttpRequest, link_id: UUID) -> JsonResponse:
+    if request.method == "DELETE":
+        services.delete_link(request.user, link_id)
+        return JsonResponse({"deleted": True})
+    link = services.update_link(request.user, link_id, **json_body(request))
+    return JsonResponse(link_payload(link))
