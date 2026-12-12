@@ -8,6 +8,11 @@ from django.contrib.auth import get_user_model
 from maps.models import DeviceType, Map, Node
 
 
+@pytest.fixture(autouse=True)
+def fast_password_hasher(settings):
+    settings.PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
+
+
 @pytest.fixture
 def user(db):
     return get_user_model().objects.create_user("tester", password="pass-12345")
