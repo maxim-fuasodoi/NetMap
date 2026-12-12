@@ -1,0 +1,88 @@
+# JSON-эндпоинты: разбор запроса, вызов сервиса, статусы
+
+import json
+from collections.abc import Callable
+from functools import wraps
+from typing import Any
+from uuid import UUID
+
+from django.core.exceptions import ValidationError
+from django.http import HttpRequest, JsonResponse
+
+from . import services
+from .models import Node
+
+
+def json_error(message: str, status: int) -> JsonResponse:
+    return JsonResponse({"error": message}, status=status)
+
+
+def validation_error(error: ValidationError) -> JsonResponse:
+    if hasattr(error, "message_dict"):
+        fields = {name: messages[0] for name, messages in error.message_dict.items()}
+        return JsonResponse({"errors": fields}, status=400)
+    return json_error(error.messages[0], status=400)
+
+
+def reject_constant(value: str) -> None:
+    raise ValidationError(f"Недопустимое число в запросе: {value}.")
+
+
+def json_body(request: HttpRequest) -> dict[str, Any]:
+    try:
+        data = json.loads(request.body or "{}", parse_constant=reject_constant)
+    except ValueError as error:
+        raise ValidationError("Некорректный JSON в теле запроса.") from error
+    if not isinstance(data, dict):
+        raise ValidationError("Ожидался JSON-объект.")
+    return data
+
+
+def api_view(*methods: str) -> Callable:
+    def decorator(handler: Callable) -> Callable:
+        @wraps(handler)
+        def wrapper(request: HttpRequest, *args: Any, **kwargs: Any) -> JsonResponse:
+            if not request.user.is_authenticated:
+                return json_error("Требуется вход.", status=401)
+            if request.method not in methods:
+                return json_error("Метод не поддерживается.", status=405)
+            try:
+                return handler(request, *args, **kwargs)
+            except ValidationError as error:
+                return validation_error(error)
+            except services.NotFoundError as error:
+                return json_error(str(error), status=404)
+            except services.ConflictError as error:
+                return json_error(str(error), status=409)
+
+        return wrapper
+
+    return decorator
+
+
+def node_payload(node: Node) -> dict[str, Any]:
+    return {
+        "id": str(node.id),
+        "name": node.name,
+        "device_type": node.device_type,
+        "ip_address": node.ip_address,
+        "description": node.description,
+        "x": node.x,
+        "y": node.y,
+    }
+
+
+@api_view("POST")
+def node_create(request: HttpRequest, map_id: UUID) -> JsonResponse:
+    data = json_body(request)
+    node_id = data.pop("id", None)
+    node = services.create_node(request.user, map_id, node_id=node_id, **data)
+    return JsonResponse(node_payload(node), status=201)
+
+
+@api_view("PATCH", "DELETE")
+def node_detail(request: HttpRequest, node_id: UUID) -> JsonResponse:
+    if request.method == "DELETE":
+        return JsonResponse({"deleted_links": services.delete_node(request.user, node_id)})
+    node = services.update_node(request.user, node_id, **json_body(request))
+    return JsonResponse(node_payload(node))

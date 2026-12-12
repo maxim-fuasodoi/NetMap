@@ -1,8 +1,8 @@
-# Маршруты страниц карт
+# Маршруты страниц и API
 
 from django.urls import path
 
-from . import views
+from . import api, views
 
 app_name = "maps"
 
@@ -11,4 +11,6 @@ urlpatterns = [
     path("maps/new/", views.map_create, name="new"),
     path("maps/<uuid:map_id>/edit/", views.map_edit, name="edit"),
     path("maps/<uuid:map_id>/delete/", views.map_delete, name="delete"),
+    path("api/maps/<uuid:map_id>/nodes/", api.node_create, name="api-node-create"),
+    path("api/nodes/<uuid:node_id>/", api.node_detail, name="api-node-detail"),
 ]
