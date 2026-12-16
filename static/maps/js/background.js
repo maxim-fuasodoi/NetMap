@@ -11,8 +11,6 @@ const DRIFT_SPEED = 12;
 const MAX_STEP = 0.05;
 const EDGE_MARGIN = 60;
 
-let background = null;
-
 function readTheme(canvas) {
   const styles = getComputedStyle(canvas);
   return {
@@ -61,6 +59,8 @@ function createBackground(canvas) {
   const theme = readTheme(canvas);
   const glow = createGlow(theme.node);
   const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const interactive = !canvas.classList.contains("nav-background");
+
   let width = 0;
   let height = 0;
   let nodes = [];
@@ -84,8 +84,8 @@ function createBackground(canvas) {
 
   function resize() {
     const ratio = Math.min(window.devicePixelRatio || 1, MAX_DPR);
-    width = window.innerWidth;
-    height = window.innerHeight;
+    width = canvas.clientWidth;
+    height = canvas.clientHeight;
     canvas.width = Math.round(width * ratio);
     canvas.height = Math.round(height * ratio);
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
@@ -183,7 +183,8 @@ function createBackground(canvas) {
   }
 
   function onPointerMove(event) {
-    pointer = { x: event.clientX, y: event.clientY };
+    const rect = canvas.getBoundingClientRect();
+    pointer = { x: event.clientX - rect.left, y: event.clientY - rect.top };
   }
 
   function onPointerLeave() {
@@ -203,28 +204,28 @@ function createBackground(canvas) {
     play();
   }
 
-  window.addEventListener("resize", onResize);
-  window.addEventListener("pointermove", onPointerMove, { passive: true });
-  document.addEventListener("pointerleave", onPointerLeave);
+  const observer = new ResizeObserver(onResize);
+  observer.observe(canvas);
   document.addEventListener("visibilitychange", onVisibility);
+  if (interactive) {
+    window.addEventListener("pointermove", onPointerMove, { passive: true });
+    document.addEventListener("pointerleave", onPointerLeave);
+  }
 
   return {
     destroy() {
       pause();
       clearTimeout(resizeTimer);
-      window.removeEventListener("resize", onResize);
+      observer.disconnect();
+      document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("pointermove", onPointerMove);
       document.removeEventListener("pointerleave", onPointerLeave);
-      document.removeEventListener("visibilitychange", onVisibility);
     },
   };
 }
 
 function startBackground() {
-  const canvas = document.getElementById("app-background");
-  if (!canvas) return;
-  if (background) background.destroy();
-  background = createBackground(canvas);
+  document.querySelectorAll("canvas.app-background").forEach((canvas) => createBackground(canvas));
 }
 
 document.addEventListener("DOMContentLoaded", startBackground);

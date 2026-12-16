@@ -167,6 +167,7 @@ function createCanvas(config, palette) {
     const count = dirty.size;
     saveCount.hidden = count === 0;
     saveCount.textContent = String(count);
+    saveButton.hidden = autosaveToggle.checked;
     saveButton.disabled = count === 0 || saving;
   }
 
@@ -358,7 +359,10 @@ function createCanvas(config, palette) {
   document.getElementById("zoom-out").addEventListener("click", () => zoomBy(0.8));
   document.getElementById("zoom-fit").addEventListener("click", fitView);
   saveButton.addEventListener("click", () => savePositions());
-  autosaveToggle.addEventListener("change", scheduleAutosave);
+  autosaveToggle.addEventListener("change", () => {
+    updateSaveControls();
+    scheduleAutosave();
+  });
 
   new ResizeObserver(() => cy.resize()).observe(holder);
 

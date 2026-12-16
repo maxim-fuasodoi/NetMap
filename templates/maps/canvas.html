@@ -5,6 +5,8 @@
 
 {% block nav %}
 <nav class="tool-nav">
+  <canvas class="app-background app-background--dark nav-background" aria-hidden="true"></canvas>
+
   <a class="nav-brand" href="{% url 'maps:list' %}">
     <span class="brand-mark">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
@@ -57,6 +59,14 @@
     <button class="btn btn-ghost--dark btn-sm" type="button" id="filter-reset">Сброс</button>
   </section>
 
+  <section class="sidebar-section">
+    <h2 class="section-title">Сохранение</h2>
+    <label class="sidebar-check form-switch">
+      <input class="form-check-input" type="checkbox" role="switch" id="autosave-toggle">
+      <span class="form-check-label">Автосохранение</span>
+    </label>
+  </section>
+
   <span class="nav-spacer"></span>
 
   <div class="nav-user">
@@ -94,80 +104,36 @@
 
     <div class="canvas-dock-top">
       <div class="dock-group">
-        <div class="search-field dock-search">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-            <circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>
-          </svg>
-          <input type="search" class="form-control" id="node-search"
-                 placeholder="Поиск по названию или IP" aria-label="Поиск узлов">
+        <div class="dock-search" id="dock-search">
+          <button class="btn btn-ghost btn-icon" type="button" id="search-toggle"
+                  aria-label="Поиск" title="Поиск">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>
+            </svg>
+          </button>
+          <div class="search-input-wrap">
+            <input type="search" class="form-control" id="node-search"
+                   placeholder="Название или IP" aria-label="Поиск узлов">
+          </div>
         </div>
-        <button class="btn btn-ghost btn-tool" type="button" id="undo-button" disabled>
+        <button class="btn btn-ghost btn-icon" type="button" id="undo-button" disabled
+                aria-label="Отменить" title="Отменить">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>
           </svg>
-          Отменить
         </button>
-      </div>
-
-      <div class="dock-group save-cluster">
-        <div class="form-check form-switch mb-0">
-          <input class="form-check-input" type="checkbox" role="switch" id="autosave-toggle">
-          <label class="form-check-label" for="autosave-toggle">Автосохранение</label>
-        </div>
-        <button class="btn btn-primary btn-tool" type="button" id="save-positions" disabled>
-          Сохранить расположение
-          <span class="counter-badge" id="save-count" hidden>0</span>
+        <button class="btn btn-primary btn-icon" type="button" id="save-positions" disabled
+                aria-label="Сохранить расположение" title="Сохранить расположение">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/>
+            <path d="M17 21v-8H7v8M7 3v5h8"/>
+          </svg>
+          <span class="counter-badge save-badge" id="save-count" hidden>0</span>
         </button>
       </div>
     </div>
 
-    <div class="canvas-dock-right">
-      <aside class="props-card" id="props-card" hidden>
-        <div class="props-card-head">
-          <span class="props-kind" id="props-kind"></span>
-          <button class="btn btn-ghost btn-icon" type="button" id="props-close" aria-label="Закрыть свойства">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-              <path d="M6 6l12 12M18 6 6 18"/>
-            </svg>
-          </button>
-        </div>
-        <div class="props-card-body" id="props-body">
-          <form id="node-form" hidden>
-            <div class="field-group">
-              <label class="form-label" for="node-name">Название</label>
-              <input class="form-control" type="text" id="node-name" name="name" maxlength="100" autocomplete="off">
-              <div class="invalid-feedback"></div>
-            </div>
-            <div class="field-group">
-              <label class="form-label" for="node-device-type">Тип устройства</label>
-              <select class="form-select" id="node-device-type" name="device_type">
-                {% for value, label in device_types %}
-                  <option value="{{ value }}">{{ label }}</option>
-                {% endfor %}
-              </select>
-              <div class="invalid-feedback"></div>
-            </div>
-            <div class="field-group">
-              <label class="form-label" for="node-ip">IP-адрес</label>
-              <input class="form-control mono" type="text" id="node-ip" name="ip_address" placeholder="Например, 192.168.1.10" autocomplete="off">
-              <div class="invalid-feedback"></div>
-            </div>
-            <div class="field-group">
-              <label class="form-label" for="node-description">Описание</label>
-              <textarea class="form-control" id="node-description" name="description" rows="3" maxlength="2000"></textarea>
-              <div class="invalid-feedback"></div>
-            </div>
-            <div class="field-group">
-              <span class="props-meta" id="node-coords"></span>
-            </div>
-            <div class="props-actions">
-              <button class="btn btn-primary btn-sm" type="submit">Сохранить</button>
-              <button class="btn btn-danger btn-sm" type="button" id="node-delete">Удалить</button>
-            </div>
-          </form>
-        </div>
-      </aside>
-
+    <div class="canvas-dock-zoom">
       <div class="zoom-cluster">
         <button class="btn btn-ghost btn-zoom" type="button" id="zoom-in" title="Приблизить">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
@@ -187,23 +153,78 @@
       </div>
     </div>
 
-    <details class="legend" open>
-      <summary class="legend-title">Легенда</summary>
-      <div class="legend-grid">
-        {% for value, label in device_types %}
-          <span class="legend-item">
-            <span class="legend-swatch device-{{ value }}"></span>{{ label }}
-          </span>
-        {% endfor %}
+    <aside class="props-card" id="props-card" hidden>
+      <div class="props-card-head">
+        <span class="props-title" id="props-kind"></span>
+        <button class="btn btn-ghost btn-icon btn-icon--sm" type="button" id="props-close" aria-label="Закрыть свойства">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <path d="M6 6l12 12M18 6 6 18"/>
+          </svg>
+        </button>
       </div>
-      <div class="legend-lines">
-        {% for value, label in connection_types %}
-          <span class="legend-item">
-            <span class="link-sample{% if value == 'wireless' %} link-sample--wireless{% elif value == 'other' %} link-sample--other{% endif %}"></span>{{ label }}
-          </span>
-        {% endfor %}
+      <div class="props-card-body" id="props-body">
+        <form id="node-form" hidden>
+          <div class="field-group">
+            <label class="form-label" for="node-name">Название</label>
+            <input class="form-control" type="text" id="node-name" name="name" maxlength="100" autocomplete="off">
+            <div class="invalid-feedback"></div>
+          </div>
+          <div class="field-group">
+            <label class="form-label" for="node-device-type">Тип устройства</label>
+            <select class="form-select" id="node-device-type" name="device_type">
+              {% for value, label in device_types %}
+                <option value="{{ value }}">{{ label }}</option>
+              {% endfor %}
+            </select>
+            <div class="invalid-feedback"></div>
+          </div>
+          <div class="field-group">
+            <label class="form-label" for="node-ip">IP-адрес</label>
+            <input class="form-control mono" type="text" id="node-ip" name="ip_address" placeholder="Например, 192.168.1.10" autocomplete="off">
+            <div class="invalid-feedback"></div>
+          </div>
+          <div class="field-group">
+            <label class="form-label" for="node-description">Описание</label>
+            <textarea class="form-control" id="node-description" name="description" rows="3" maxlength="2000"></textarea>
+            <div class="invalid-feedback"></div>
+          </div>
+          <div class="field-group">
+            <span class="props-meta" id="node-coords"></span>
+          </div>
+          <div class="props-actions">
+            <button class="btn btn-primary btn-sm" type="submit">Сохранить</button>
+            <button class="btn btn-danger btn-sm" type="button" id="node-delete">Удалить</button>
+          </div>
+        </form>
       </div>
-    </details>
+    </aside>
+
+    <div class="legend" id="legend">
+      <button class="legend-toggle" type="button" id="legend-toggle" aria-expanded="false">
+        Легенда
+        <svg class="legend-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="m6 9 6 6 6-6"/>
+        </svg>
+      </button>
+      <div class="legend-collapse">
+        <div class="legend-inner">
+          <div class="legend-grid">
+            {% for value, label in device_types %}
+              <span class="legend-item">
+                <span class="legend-swatch device-{{ value }}"></span>{{ label }}
+              </span>
+            {% endfor %}
+          </div>
+          <div class="legend-lines">
+            {% for value, label in connection_types %}
+              <span class="legend-item">
+                <span class="link-sample{% if value == 'wireless' %} link-sample--wireless{% elif value == 'other' %} link-sample--other{% endif %}"></span>{{ label }}
+              </span>
+            {% endfor %}
+          </div>
+        </div>
+      </div>
+    </div>
   </div>
 </div>
 

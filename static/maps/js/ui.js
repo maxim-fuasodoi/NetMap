@@ -386,6 +386,61 @@ function initCanvasEvents() {
   });
 }
 
+function initSearchToggle() {
+  const wrap = document.getElementById("dock-search");
+  const toggle = document.getElementById("search-toggle");
+  const input = document.getElementById("node-search");
+  if (!wrap || !toggle || !input) return;
+  let collapseTimer = 0;
+
+  const collapse = () => {
+    wrap.classList.remove("is-open");
+    input.blur();
+  };
+  const scheduleCollapse = () => {
+    clearTimeout(collapseTimer);
+    collapseTimer = window.setTimeout(() => {
+      if (!input.value.trim()) collapse();
+    }, 3000);
+  };
+
+  toggle.addEventListener("click", () => {
+    if (wrap.classList.contains("is-open")) {
+      if (input.value.trim()) {
+        input.focus();
+        return;
+      }
+      clearTimeout(collapseTimer);
+      collapse();
+    } else {
+      wrap.classList.add("is-open");
+      input.focus();
+    }
+  });
+
+  input.addEventListener("input", () => {
+    if (input.value.trim()) clearTimeout(collapseTimer);
+    else if (wrap.classList.contains("is-open")) scheduleCollapse();
+  });
+
+  input.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      clearTimeout(collapseTimer);
+      collapse();
+    }
+  });
+}
+
+function initLegendToggle() {
+  const legend = document.getElementById("legend");
+  const toggle = document.getElementById("legend-toggle");
+  if (!legend || !toggle) return;
+  toggle.addEventListener("click", () => {
+    const open = legend.classList.toggle("is-open");
+    toggle.setAttribute("aria-expanded", String(open));
+  });
+}
+
 document.addEventListener("DOMContentLoaded", () => {
   showServerToasts();
   initConfirm();
@@ -396,5 +451,7 @@ document.addEventListener("DOMContentLoaded", () => {
     initDragDrop();
     initNodeForm();
     initCanvasEvents();
+    initSearchToggle();
+    initLegendToggle();
   }
 });
