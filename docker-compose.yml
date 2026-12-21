@@ -2,7 +2,7 @@ name: netmapx
 
 services:
   netmap:
-    image: ${NETMAP_IMAGE:-netmapx:1.0.0}
+    image: ${NETMAP_IMAGE:-maximismax123/netmapx:1.0.0}
     ports:
       - "127.0.0.1:${NETMAP_PORT:-8443}:8443"
     environment:

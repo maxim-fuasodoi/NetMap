@@ -12,16 +12,18 @@
 
 ### Docker Compose
 
-Требуются Docker с поддержкой Linux-контейнеров и Docker Compose v2 или новее. Для локальной сборки выполните в каталоге проекта:
+Требуются Docker с поддержкой Linux-контейнеров (amd64) и Docker Compose v2 или новее. Для запуска достаточно скачать [docker-compose.yml](https://raw.githubusercontent.com/maxim-fuasodoi/NetMap/main/docker-compose.yml) и выполнить в папке с ним:
 
 ```sh
-docker build -t netmapx:1.0.0 .
+docker compose pull
 docker compose up -d --no-build --wait
 docker compose ps
 docker compose logs netmap
 ```
 
-Compose запускает готовый образ и публикует порт только на `127.0.0.1`. Сервис `netmap` готов к работе при состоянии `healthy`. Для запуска с образом из Docker Hub задайте в `.env` переменную `NETMAP_IMAGE` с полным именем опубликованного образа и тегом. Выполните `docker compose pull` и `docker compose up -d --no-build --wait`. Для этого достаточно файла `docker-compose.yml` и значения `NETMAP_IMAGE`.
+Compose скачивает [maximismax123/netmapx:1.0.0 с Docker Hub](https://hub.docker.com/r/maximismax123/netmapx) и публикует порт только на `127.0.0.1`. После перехода сервиса `netmap` в состояние `healthy` откройте https://127.0.0.1:8443/. Для входа используйте `demo` и пароль `demo-pass-123`. Самоподписанный сертификат проверяется по отпечатку из журнала сервера.
+
+Для сборки из исходников выполните `docker build -t netmapx:1.0.0 .` в корне проекта. Укажите `NETMAP_IMAGE=netmapx:1.0.0` в локальном `.env`, затем выполните `docker compose up -d --pull never --wait`.
 
 Остановка: `docker compose down`. База, ключ приложения и сертификат остаются в томе `netmapx_netmap-data`. **Ключ `-v` удалит том вместе с картами.** Для смены внешнего порта задайте, например, `NETMAP_PORT=8444` в `.env`.
 
