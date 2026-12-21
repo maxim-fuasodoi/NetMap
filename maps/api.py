@@ -7,6 +7,7 @@ from typing import Any
 from uuid import UUID
 
 from django.core.exceptions import ValidationError
+from django.db import transaction
 from django.http import HttpRequest, JsonResponse
 
 from . import services
@@ -31,10 +32,12 @@ def reject_constant(value: str) -> None:
 def json_body(request: HttpRequest) -> dict[str, Any]:
     try:
         data = json.loads(request.body or "{}", parse_constant=reject_constant)
-    except ValueError as error:
+    except (ValueError, RecursionError) as error:
         raise ValidationError("Некорректный JSON в теле запроса.") from error
     if not isinstance(data, dict):
         raise ValidationError("Ожидался JSON-объект.")
+    if data.keys() & {"map_id", "user", "node_id", "link_id"}:
+        raise ValidationError("Неизвестное поле.")
     return data
 
 
@@ -88,6 +91,7 @@ def link_payload(link: Link) -> dict[str, Any]:
 
 
 @api_view("GET")
+@transaction.atomic
 def graph(request: HttpRequest, map_id: UUID) -> JsonResponse:
     map_obj, nodes, links = services.get_graph(request.user, map_id)
     return JsonResponse(
@@ -141,6 +145,27 @@ def positions(request: HttpRequest, map_id: UUID) -> JsonResponse:
     data = json_body(request)
     saved = services.update_positions(request.user, map_id, data.get("positions"))
     return JsonResponse({"saved": saved})
+
+
+@api_view("POST")
+def delete_nodes(request: HttpRequest, map_id: UUID) -> JsonResponse:
+    nodes, links = services.delete_nodes(request.user, map_id, json_body(request).get("ids"))
+    return JsonResponse({"deleted_nodes": nodes, "deleted_links": links})
+
+
+@api_view("POST")
+def restore_nodes(request: HttpRequest, map_id: UUID) -> JsonResponse:
+    data = json_body(request)
+    nodes, links = services.restore_nodes(
+        request.user, map_id, data.get("nodes"), data.get("links")
+    )
+    return JsonResponse(
+        {
+            "nodes": [node_payload(node) for node in nodes],
+            "links": [link_payload(link) for link in links],
+        },
+        status=201,
+    )
 
 
 @api_view("POST")

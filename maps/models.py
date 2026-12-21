@@ -4,15 +4,24 @@ import uuid
 
 from django.conf import settings
 from django.db import models
+from django.db.models.functions import Greatest, Least
 
 from .validators import validate_coordinate, validate_description, validate_label, validate_name
 
 
 class DeviceType(models.TextChoices):
     COMPUTER = "computer", "Компьютер"
-    SERVER = "server", "Сервер"
+    LAPTOP = "laptop", "Ноутбук"
+    PHONE = "phone", "Смартфон"
     ROUTER = "router", "Маршрутизатор"
     SWITCH = "switch", "Коммутатор"
+    ACCESS_POINT = "access_point", "Точка доступа Wi-Fi"
+    FIREWALL = "firewall", "Межсетевой экран"
+    SERVER = "server", "Сервер"
+    NAS = "nas", "Хранилище NAS"
+    PRINTER = "printer", "Принтер"
+    CAMERA = "camera", "IP-камера"
+    CLOUD = "cloud", "Облако"
     OTHER = "other", "Другое"
 
 
@@ -80,7 +89,12 @@ class Link(models.Model):
             models.CheckConstraint(
                 condition=~models.Q(node_a=models.F("node_b")), name="link_no_self_loop"
             ),
-            models.UniqueConstraint(fields=("map", "node_a", "node_b"), name="link_unique_pair"),
+            models.UniqueConstraint(
+                "map",
+                Least("node_a", "node_b"),
+                Greatest("node_a", "node_b"),
+                name="link_unique_undirected_pair",
+            ),
         ]
 
     def __str__(self) -> str:

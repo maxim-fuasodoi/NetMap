@@ -1,4 +1,4 @@
-# Настройки Prod режима
+# HTTPS-сервер
 
 from django.core.exceptions import ImproperlyConfigured
 
@@ -7,6 +7,8 @@ from .base import env, env_list
 
 DEBUG = False
 SECRET_KEY = env("DJANGO_SECRET_KEY")
+if not SECRET_KEY and (DATA_DIR / "django.key").exists():
+    SECRET_KEY = (DATA_DIR / "django.key").read_text().strip()
 ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS")
 
 if not SECRET_KEY:
@@ -16,9 +18,6 @@ if not ALLOWED_HOSTS:
 
 SECURE_CONTENT_TYPE_NOSNIFF = True
 SECURE_SSL_REDIRECT = True
-SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
-SECURE_HSTS_SECONDS = 31_536_000
-SECURE_HSTS_INCLUDE_SUBDOMAINS = True
-SECURE_HSTS_PRELOAD = True
+SECURE_HSTS_SECONDS = 0 if set(ALLOWED_HOSTS) <= {"127.0.0.1", "localhost"} else 31_536_000
 SESSION_COOKIE_SECURE = True
 CSRF_COOKIE_SECURE = True

@@ -47,6 +47,14 @@ def test_list_maps_counts_and_isolation(user, network_map, other_map, nodes):
     assert maps[0].links_count == 2
 
 
+def test_counts_for_filled_and_empty_maps(user, network_map, nodes, django_assert_num_queries):
+    empty = services.create_map(user, name="Новая")
+    Link.objects.create(id=uuid.uuid4(), map=network_map, node_a=nodes[0], node_b=nodes[1])
+    with django_assert_num_queries(1):
+        counts = {m.id: (m.nodes_count, m.links_count) for m in services.list_maps(user)}
+    assert counts == {network_map.id: (3, 1), empty.id: (0, 0)}
+
+
 def test_get_map_rejects_foreign(user, other_map):
     with pytest.raises(services.NotFoundError):
         services.get_map(user, other_map.id)

@@ -1,30 +1,63 @@
 {% extends "base.html" %}
+{% load static %}
 {% block title %}Вход — NetMapX{% endblock %}
 {% block content %}
 <div class="auth-screen">
-  <div class="auth-card">
-    <aside class="auth-aside">
-      <span class="brand-mark brand-mark--lg">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-          <circle cx="6" cy="7" r="2.4"/><circle cx="18" cy="7" r="2.4"/><circle cx="12" cy="18" r="2.4"/>
-          <path d="M8.4 7h7.2M7.4 9.2l3.3 6.4M16.6 9.2l-3.3 6.4"/>
-        </svg>
-      </span>
-      <h1 class="auth-brand-title">NetMapX</h1>
-      <p class="auth-brand-text">Схемы компьютерных сетей</p>
-    </aside>
-
-    <form class="auth-form" method="post">
+  <aside class="intro">
+    {% include "includes/brand.html" %}
+    <svg class="intro-map" viewBox="0 0 640 474" aria-hidden="true">
+      <defs>
+        <pattern id="grid" width="64" height="32" patternUnits="userSpaceOnUse">
+          <path d="M0 16 32 0 64 16 32 32Z" fill="none" stroke="#bcead3" stroke-opacity=".13"/>
+        </pattern>
+        <path id="plate" d="m-79 0 79-39L79 0 0 39Z" fill="#20413f" stroke="#70948b"/>
+        <path id="routes" d="m122 135 198 100 198-100M122 337l198-102 198 102"/>
+      </defs>
+      <rect width="640" height="474" fill="url(#grid)"/>
+      <use href="#routes" stroke="#96c7aa" fill="none" stroke-width="2"/>
+      <use href="#routes" stroke="#c1f46c" fill="none" stroke-width="4" stroke-dasharray="14 205" class="packets"/>
+      <use href="#plate" x="122" y="135"/><use href="#plate" x="518" y="135"/>
+      <use href="#plate" x="122" y="337"/><use href="#plate" x="518" y="337"/>
+      <path d="m217 235 103-51 103 51-103 51Z" fill="#365849" stroke="#c1f46c" stroke-width="2"/>
+      <image href="{% static 'maps/img/nodes/server.svg' %}" x="67" y="43" width="110" height="110"/>
+      <image href="{% static 'maps/img/nodes/access_point.svg' %}" x="463" y="43" width="110" height="110"/>
+      <image href="{% static 'maps/img/nodes/switch.svg' %}" x="251" y="132" width="138" height="138"/>
+      <image href="{% static 'maps/img/nodes/computer.svg' %}" x="67" y="245" width="110" height="110"/>
+      <image href="{% static 'maps/img/nodes/laptop.svg' %}" x="463" y="245" width="110" height="110"/>
+      <g fill="#c6dad2" text-anchor="middle" class="mono">
+        <text x="122" y="202">SRV-01</text><text x="518" y="202">AP-01</text>
+        <text x="320" y="315" fill="#c1f46c">192.168.1.1</text>
+        <text x="122" y="405">PC-01</text><text x="518" y="405">PC-02</text>
+      </g>
+    </svg>
+    <p>Редактор сетевых схем</p>
+  </aside>
+  <section class="auth-panel">
+    <form class="auth-form" method="post" id="login" data-key-url="{% url 'login-key' %}">
       {% csrf_token %}
-      <h2 class="auth-title">Вход</h2>
-      {% if form.non_field_errors %}
-        <div class="app-alert app-alert--danger">{{ form.non_field_errors.0 }}</div>
-      {% endif %}
-      {% include "includes/field.html" with field=form.username %}
-      {% include "includes/field.html" with field=form.password %}
+      <h1>Вход в NetMapX</h1>
+      <p class="muted">Введите данные своей учётной записи</p>
+      <div class="form-error" role="alert" id="login-error" {% if not error %}hidden{% endif %}>{{ error }}</div>
+      <div class="field-group">
+        <label class="form-label" for="login-user">Логин</label>
+        <input class="form-control" id="login-user" autocomplete="username" maxlength="150" required autofocus>
+      </div>
+      <div class="field-group">
+        <label class="form-label" for="login-password">Пароль</label>
+        <input class="form-control" type="password" id="login-password" autocomplete="current-password" maxlength="1024" required>
+        <button type="button" class="icon-btn reveal" aria-label="Показать пароль" aria-pressed="false">
+          {% include "includes/icon.html" with icon="eye" %}{% include "includes/icon.html" with icon="hide" %}
+        </button>
+      </div>
+      <input type="hidden" name="ticket">
+      <input type="hidden" name="credentials">
       <input type="hidden" name="next" value="{{ next }}">
-      <button class="btn btn-primary" type="submit">Войти</button>
+      <button class="btn btn-primary" type="submit" disabled>Войти {% include "includes/icon.html" with icon="arrow" %}</button>
+      <noscript>Для защищённого входа включите JavaScript.</noscript>
     </form>
-  </div>
+  </section>
 </div>
+{% endblock %}
+{% block scripts %}
+<script type="module" src="{% static 'maps/js/login.js' %}"></script>
 {% endblock %}

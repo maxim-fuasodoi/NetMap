@@ -273,6 +273,81 @@ def test_restore_node_with_links(auth_client, user, network_map, nodes):
     assert Link.objects.get(id=link_two.id).connection_type == "wireless"
 
 
+def test_delete_group_and_restore(auth_client, user, network_map, nodes):
+    first, second, third = nodes
+    links = [
+        services.create_link(user, network_map.id, link_id=uuid.uuid4(), node_a=a.id, node_b=b.id)
+        for a, b in ((first, second), (second, third))
+    ]
+    body = {
+        "nodes": [node_snapshot(first), node_snapshot(second)],
+        "links": [link_snapshot(link) for link in links],
+    }
+    delete = reverse("maps:api-delete-nodes", args=[network_map.id])
+    restore = reverse("maps:api-restore-nodes", args=[network_map.id])
+    ids = [str(first.id), str(second.id)]
+    response = post_json(auth_client, delete, {"ids": ids})
+    assert response.json() == {"deleted_nodes": 2, "deleted_links": 2}
+    assert list(network_map.nodes.all()) == [third]
+    assert not network_map.links.exists()
+    response = post_json(auth_client, restore, body)
+    assert response.status_code == 201
+    assert response.json() == body
+    assert network_map.nodes.count() == 3
+    assert network_map.links.count() == 2
+    assert post_json(auth_client, restore, body).status_code == 409
+
+
+def test_group_foreign_id_rolls_back(auth_client, network_map, nodes, other_map):
+    foreign = Node.objects.create(id=uuid.uuid4(), name="Чужой", x=1, y=2, map=other_map)
+    delete = reverse("maps:api-delete-nodes", args=[network_map.id])
+    ids = [str(nodes[0].id), str(foreign.id)]
+    assert post_json(auth_client, delete, {"ids": ids}).status_code == 404
+    assert network_map.nodes.count() == 3
+    assert other_map.nodes.count() == 1
+    restore = reverse("maps:api-restore-nodes", args=[network_map.id])
+    new = {**node_snapshot(nodes[0]), "id": str(uuid.uuid4())}
+    link = {"id": str(uuid.uuid4()), "node_a": new["id"], "node_b": str(foreign.id)}
+    response = post_json(auth_client, restore, {"nodes": [new], "links": [link]})
+    assert response.status_code == 400
+    assert network_map.nodes.count() == 3
+    assert not Link.objects.exists()
+
+
+def test_graph_ids_unique_across_nodes_and_links(auth_client, network_map, nodes):
+    create_link = reverse("maps:api-link-create", args=[network_map.id])
+    create_node = reverse("maps:api-node-create", args=[network_map.id])
+    link = {"id": str(nodes[2].id), "node_a": str(nodes[0].id), "node_b": str(nodes[1].id)}
+    assert post_json(auth_client, create_link, link).status_code == 409
+    link["id"] = str(uuid.uuid4())
+    assert post_json(auth_client, create_link, link).status_code == 201
+    node = {**node_snapshot(nodes[0]), "id": link["id"]}
+    assert post_json(auth_client, create_node, node).status_code == 409
+    restore = reverse("maps:api-restore-nodes", args=[network_map.id])
+    assert post_json(auth_client, restore, {"nodes": [node], "links": []}).status_code == 409
+    node["id"] = str(uuid.uuid4())
+    link.update(id=node["id"], node_a=node["id"])
+    assert post_json(auth_client, restore, {"nodes": [node], "links": [link]}).status_code == 409
+    assert network_map.nodes.count() == 3 and network_map.links.count() == 1
+
+
+@pytest.mark.parametrize("name", ["api-delete-nodes", "api-restore-nodes"])
+def test_group_requires_owner(name, auth_client, other_map):
+    url = reverse(f"maps:{name}", args=[other_map.id])
+    assert post_json(auth_client, url, {}).status_code == 404
+
+
+def test_restore_duplicate_link_keeps_transaction(auth_client, network_map, nodes):
+    first, second, _ = nodes
+    node = {**node_snapshot(first), "id": str(uuid.uuid4())}
+    link = {"id": str(uuid.uuid4()), "node_a": node["id"], "node_b": str(second.id)}
+    body = {"node": node, "links": [link, link]}
+    response = post_json(auth_client, restore_url(network_map), body)
+    assert response.status_code == 201
+    assert response.json()["skipped_links"] == 1
+    assert network_map.links.count() == 1
+
+
 def test_restore_skips_link_with_missing_endpoint(auth_client, user, network_map, nodes):
     first, second, _ = nodes
     survivor = services.create_node(

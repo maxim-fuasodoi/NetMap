@@ -1,413 +1,283 @@
-// Холст: граф, навигация, расположение узлов
+// Схема сети
 
-const URL_SENTINEL = "00000000-0000-0000-0000-000000000000";
-const LINE_STYLES = { wired: "solid", wireless: "dashed", other: "dotted" };
-const FIT_PADDING = 40;
-const AUTOSAVE_DELAY = 1500;
-const COORDINATE_PRECISION = 100;
+const lineStyles = {
+  wired: ["solid", "#738a98"],
+  wireless: ["dashed", "#278e7b"],
+  other: ["dotted", "#ad732a"],
+};
 
-function readCanvasConfig() {
-  const element = document.getElementById("canvas-config");
-  return element ? JSON.parse(element.textContent) : null;
+const labels = {
+  "font-family": "Onest, sans-serif",
+  "text-background-color": "#f5f8f5",
+  "text-background-opacity": 0.94,
+  "text-background-padding": 2,
+  "text-wrap": "ellipsis",
+  "text-max-width": 132,
+  "text-events": "yes",
+  "overlay-opacity": 0,
+  color: "#183837",
+};
+
+const style = [
+  {
+    selector: "node",
+    style: {
+      ...labels,
+      width: 62,
+      height: 62,
+      shape: "round-rectangle",
+      "background-color": "#f5f8f5",
+      "background-image": "data(icon)",
+      "background-fit": "contain",
+      "background-clip": "none",
+      label: "data(name)",
+      "text-valign": "bottom",
+      "text-margin-y": 3,
+      "font-size": 14,
+      "min-zoomed-font-size": 5,
+    },
+  },
+  {
+    selector: "edge",
+    style: {
+      ...labels,
+      width: 3,
+      "curve-style": "straight",
+      "line-style": "data(pattern)",
+      "line-color": "data(color)",
+      "line-dash-pattern": [9, 6],
+      label: "data(label)",
+      "font-size": 12,
+      "min-zoomed-font-size": 7,
+      "text-rotation": "autorotate",
+    },
+  },
+  {
+    selector: "node.compact",
+    style: { label: "data(shortName)", "font-size": 19, "text-max-width": 112 },
+  },
+  {
+    selector: "node.picked, node.origin",
+    style: {
+      "border-color": "#087763",
+      "border-width": 3,
+      "background-color": "#dcf8dc",
+      "text-background-color": "#c7f1d1",
+      "font-weight": 600,
+    },
+  },
+  { selector: "node.origin", style: { "border-style": "dashed", "border-width": 5 } },
+  {
+    selector: "edge.picked",
+    style: {
+      "line-color": "#086958",
+      width: 5,
+      "overlay-color": "#0f795b",
+      "overlay-opacity": 0.14,
+      "overlay-padding": 5,
+    },
+  },
+  { selector: ".filtered", style: { display: "none" } },
+];
+
+export function positionOf(node) {
+  const { x, y } = node.position();
+  return { id: node.id(), x: Number(x.toFixed(2)), y: Number(y.toFixed(2)) };
 }
 
-function roundCoordinate(value) {
-  return Math.round(value * COORDINATE_PRECISION) / COORDINATE_PRECISION;
+export function snapshot(element) {
+  const record = element.data("record");
+  return element.isNode() ? { ...record, ...positionOf(element) } : { ...record };
 }
 
-function readPalette() {
-  const styles = getComputedStyle(document.documentElement);
-  const variable = (name) => styles.getPropertyValue(name).trim();
-  return {
-    nodeFill: variable("--node-fill"),
-    nodeLabel: variable("--node-label"),
-    linkLine: variable("--link-line"),
-    linkLabel: variable("--link-label"),
-    selection: variable("--selection"),
-    canvasBg: variable("--canvas-bg"),
-    fontUi: variable("--font-ui"),
-    devices: {
-      computer: variable("--device-computer"),
-      server: variable("--device-server"),
-      router: variable("--device-router"),
-      switch: variable("--device-switch"),
-      other: variable("--device-other"),
-    },
-  };
-}
-
-function buildStyle(palette) {
-  return [
-    {
-      selector: "node",
-      style: {
-        shape: "round-rectangle",
-        width: 52,
-        height: 52,
-        "background-color": palette.nodeFill,
-        "background-image": "data(icon)",
-        "background-fit": "contain",
-        "background-width": "58%",
-        "background-height": "58%",
-        "background-clip": "none",
-        "border-width": 2,
-        "border-color": "data(color)",
-        label: "data(name)",
-        "text-valign": "bottom",
-        "text-margin-y": 6,
-        "font-family": palette.fontUi,
-        "font-size": 12,
-        color: palette.nodeLabel,
-        "text-background-color": palette.canvasBg,
-        "text-background-opacity": 0.85,
-        "text-background-padding": 2,
-        "overlay-opacity": 0,
-      },
-    },
-    {
-      selector: "edge",
-      style: {
-        "curve-style": "straight",
-        width: 2,
-        "line-color": palette.linkLine,
-        "line-style": "data(lineStyle)",
-        label: "data(label)",
-        "font-family": palette.fontUi,
-        "font-size": 11,
-        color: palette.linkLabel,
-        "text-background-color": palette.canvasBg,
-        "text-background-opacity": 0.9,
-        "text-background-padding": 2,
-        "text-rotation": "autorotate",
-        "overlay-opacity": 0,
-      },
-    },
-    {
-      selector: "node:selected",
-      style: { "border-width": 4, "border-color": palette.selection },
-    },
-    {
-      selector: "edge:selected",
-      style: { width: 3, "line-color": palette.selection },
-    },
-  ];
-}
-
-function createCanvas(config, palette) {
-  const holder = document.getElementById("canvas-holder");
-  const emptyState = document.getElementById("canvas-empty");
-  const saveButton = document.getElementById("save-positions");
-  const saveCount = document.getElementById("save-count");
-  const autosaveToggle = document.getElementById("autosave-toggle");
-
+export function createCanvas(config) {
+  const container = document.getElementById("cy");
+  const panel = document.getElementById("props-card");
+  const tip = document.getElementById("object-tip");
+  const zoomLevel = document.getElementById("zoom-level");
   const cy = cytoscape({
-    container: document.getElementById("cy"),
-    wheelSensitivity: 0.2,
-    minZoom: 0.05,
-    maxZoom: 4,
+    container, style,
+    layout: { name: "preset" },
+    autoungrabify: true,
+    autounselectify: true,
     boxSelectionEnabled: false,
-    selectionType: "single",
-    style: buildStyle(palette),
+    userPanningEnabled: false,
+    userZoomingEnabled: false,
+    minZoom: 1e-10,
+    maxZoom: 4,
   });
+  let compact = false;
 
-  let graph = { nodes: [], links: [] };
-  const dirty = new Map();
-  let saving = false;
-  let autosaveTimer = 0;
-
-  function nodeElement(node) {
-    return {
-      group: "nodes",
-      data: {
-        id: node.id,
-        name: node.name,
-        deviceType: node.device_type,
-        color: palette.devices[node.device_type] ?? palette.devices.other,
-        icon: config.icons[node.device_type] ?? config.icons.other,
-        record: node,
-      },
-      position: { x: node.x, y: node.y },
-    };
+  function nodeData(node) {
+    const { id, name, device_type: type } = node;
+    const suffix = name.match(/ (\d+)$/)?.[0];
+    const autoName = suffix && name === config.types[type] + suffix;
+    const shortName = autoName && config.shortTypes[type] ? config.shortTypes[type] + suffix : name;
+    return { id, name, shortName, record: node, icon: config.icons[type] };
   }
 
-  function linkElement(link) {
-    return {
-      group: "edges",
-      data: {
-        id: link.id,
-        source: link.node_a,
-        target: link.node_b,
-        label: link.label,
-        lineStyle: LINE_STYLES[link.connection_type] ?? "solid",
-        record: link,
-      },
-    };
+  function linkData(link) {
+    const [pattern, color] = lineStyles[link.connection_type];
+    return { id: link.id, record: link, label: link.label, pattern, color };
   }
 
-  function updateEmptyState() {
-    emptyState.hidden = cy.nodes().length > 0;
-  }
-
-  function renderGraph() {
+  function add(nodes, links) {
     cy.batch(() => {
-      cy.elements().remove();
-      cy.add(graph.nodes.map(nodeElement));
-      cy.add(graph.links.map(linkElement));
+      const added = cy.add(nodes.map((node) => ({
+        group: "nodes",
+        data: nodeData(node),
+        position: { x: node.x, y: node.y },
+      })));
+      if (compact) added.addClass("compact");
+      cy.add(links.map((link) => ({
+        group: "edges",
+        data: { ...linkData(link), source: link.node_a, target: link.node_b },
+      })));
     });
-    updateEmptyState();
   }
 
-  async function load() {
-    graph = await NetMapApi.get(config.graphUrl);
-    renderGraph();
-    if (!cy.nodes().empty()) cy.fit(cy.elements(), FIT_PADDING);
-  }
-
-  function updateSaveControls() {
-    const count = dirty.size;
-    saveCount.hidden = count === 0;
-    saveCount.textContent = String(count);
-    saveButton.hidden = autosaveToggle.checked;
-    saveButton.disabled = count === 0 || saving;
-  }
-
-  function scheduleAutosave() {
-    clearTimeout(autosaveTimer);
-    if (!autosaveToggle.checked || dirty.size === 0) return;
-    autosaveTimer = window.setTimeout(() => savePositions({ silent: true }), AUTOSAVE_DELAY);
-  }
-
-  function markMoved(nodeId, x, y) {
-    dirty.set(nodeId, { x: roundCoordinate(x), y: roundCoordinate(y) });
-    updateSaveControls();
-    scheduleAutosave();
-  }
-
-  async function savePositions(options = {}) {
-    const silent = options.silent === true;
-    if (dirty.size === 0 || saving) return;
-    saving = true;
-    updateSaveControls();
-    const positions = Array.from(dirty.entries()).map(([id, point]) => ({ id, ...point }));
-    try {
-      await NetMapApi.post(config.positionsUrl, { positions });
-      for (const { id, x, y } of positions) {
-        const pending = dirty.get(id);
-        if (pending && pending.x === x && pending.y === y) {
-          dirty.delete(id);
-        }
-        const record = graph.nodes.find((node) => node.id === id);
-        if (record) {
-          record.x = x;
-          record.y = y;
-        }
+  function update(record) {
+    const el = cy.getElementById(record.id);
+    if (el.isNode()) el.data(nodeData(record));
+    else {
+      el.data(linkData(record));
+      if (el.source().id() !== record.node_a || el.target().id() !== record.node_b) {
+        el.move({ source: record.node_a, target: record.node_b });
       }
-      if (!silent && dirty.size === 0) {
-        NetMapUi.toast("Расположение сохранено.", "success");
-      }
-    } catch (error) {
-      if (!silent) {
-        NetMapUi.toast(error.message || "Не удалось сохранить расположение.", "error");
-      }
-    } finally {
-      saving = false;
-      updateSaveControls();
     }
   }
 
-  function zoomBy(factor) {
-    cy.zoom({
-      level: cy.zoom() * factor,
-      renderedPosition: { x: cy.width() / 2, y: cy.height() / 2 },
+  function filter(hiddenTypes) {
+    cy.batch(() => {
+      cy.nodes().forEach((node) => {
+        node.toggleClass("filtered", hiddenTypes.has(node.data("record").device_type));
+      });
+      cy.edges().forEach((edge) => {
+        const hidden = edge.source().hasClass("filtered") || edge.target().hasClass("filtered");
+        edge.toggleClass("filtered", hidden);
+      });
+      cy.$(".filtered").removeClass("picked");
     });
   }
 
-  function fitView() {
-    const visible = cy.elements(":visible");
-    if (!visible.empty()) cy.fit(visible, FIT_PADDING);
+  function pick(ids) {
+    cy.batch(() => {
+      cy.$(".picked").removeClass("picked");
+      for (const id of ids) {
+        const el = cy.getElementById(id);
+        if (el.length && !el.hasClass("filtered")) el.addClass("picked");
+      }
+    });
   }
 
   function modelPosition(clientX, clientY) {
-    const rect = cy.container().getBoundingClientRect();
-    const zoom = cy.zoom();
+    const rect = container.getBoundingClientRect();
     const pan = cy.pan();
     return {
-      x: (clientX - rect.left - pan.x) / zoom,
-      y: (clientY - rect.top - pan.y) / zoom,
+      x: (clientX - rect.left - pan.x) / cy.zoom(),
+      y: (clientY - rect.top - pan.y) / cy.zoom(),
     };
   }
 
-  function addNodeRecord(record) {
-    graph.nodes.push(record);
-    cy.add(nodeElement(record));
-    updateEmptyState();
+  function area() {
+    const width = cy.width() - (panel.hidden ? 0 : panel.offsetWidth + 26);
+    return { width: Math.max(100, width), height: cy.height() };
   }
 
-  function addLinkRecord(record) {
-    graph.links.push(record);
-    cy.add(linkElement(record));
+  function center(x, y, zoom = cy.zoom()) {
+    const box = area();
+    cy.viewport({ zoom, pan: { x: box.width / 2 - x * zoom, y: box.height / 2 - y * zoom } });
   }
 
-  function removeElement(id) {
-    const element = cy.getElementById(id);
-    const removedLinks = new Set();
-    if (!element.empty()) {
-      if (element.isNode()) {
-        element.connectedEdges().forEach((edge) => removedLinks.add(edge.id()));
-      }
-      element.remove();
+  function fit() {
+    const elements = cy.elements(":visible");
+    if (!elements.length) return center(0, 0, 1);
+    const bounds = elements.boundingBox();
+    const box = area();
+    const zoom = Math.min(
+      1.4,
+      Math.max(20, box.width / 2 - 46) / Math.max(0.5, bounds.x2 / 2 - bounds.x1 / 2),
+      Math.max(20, box.height / 2 - 64) / Math.max(0.5, bounds.y2 / 2 - bounds.y1 / 2),
+    );
+    if (zoom < cy.minZoom()) cy.minZoom(zoom);
+    center(bounds.x1 / 2 + bounds.x2 / 2, bounds.y1 / 2 + bounds.y2 / 2, zoom);
+  }
+
+  function focus(el, force = false) {
+    const point = el.isNode() ? el.position() : el.midpoint();
+    if (force) return center(point.x, point.y, Math.max(1, cy.zoom()));
+    const x = point.x * cy.zoom() + cy.pan().x;
+    const width = area().width;
+    if (x + 48 > width) cy.panBy({ x: width - x - 48, y: 0 });
+  }
+
+  function revealSelection() {
+    const bounds = cy.$(".picked").renderedBoundingBox();
+    const { width, height } = area();
+    function shift(low, high, size) {
+      if (high - low > size - 32) return (size - low - high) / 2;
+      if (low < 16) return 16 - low;
+      return Math.min(0, size - 16 - high);
     }
-    graph.nodes = graph.nodes.filter((item) => item.id !== id);
-    graph.links = graph.links.filter((item) => item.id !== id && !removedLinks.has(item.id));
-    updateEmptyState();
+    cy.panBy({ x: shift(bounds.x1, bounds.x2, width), y: shift(bounds.y1, bounds.y2, height) });
   }
 
-  function updateNodeRecord(record) {
-    const current = graph.nodes.find((item) => item.id === record.id);
-    if (current) Object.assign(current, record);
-    const element = cy.getElementById(record.id);
-    if (element.empty()) return;
-    element.data({
-      name: record.name,
-      deviceType: record.device_type,
-      color: palette.devices[record.device_type] ?? palette.devices.other,
-      icon: config.icons[record.device_type] ?? config.icons.other,
-    });
+  function zoomBy(factor, point) {
+    const box = area();
+    const minimum = Math.min(0.06, cy.zoom());
+    const level = Math.min(cy.maxZoom(), Math.max(minimum, cy.zoom() * factor));
+    cy.zoom({ level, renderedPosition: point ?? { x: box.width / 2, y: box.height / 2 } });
   }
 
-  function updateLinkRecord(record) {
-    const current = graph.links.find((item) => item.id === record.id);
-    if (current) Object.assign(current, record);
-    const element = cy.getElementById(record.id);
-    if (element.empty()) return;
-    element.data({
-      label: record.label,
-      lineStyle: LINE_STYLES[record.connection_type] ?? "solid",
-    });
-    element.move({ source: record.node_a, target: record.node_b });
-  }
-
-  function selectElement(id) {
-    const element = cy.getElementById(id);
-    if (!element.empty()) element.select();
-  }
-
-  function clearSelection() {
-    cy.$(":selected").unselect();
-  }
-
-  function panToElement(id) {
-    const element = cy.getElementById(id);
-    if (element.empty()) return;
-    cy.animate(
-      { center: { eles: element }, zoom: Math.max(cy.zoom(), 0.9) },
-      { duration: 250 },
-    );
-  }
-
-  function applyTypeFilter(hiddenTypes) {
-    cy.batch(() => {
-      cy.nodes().forEach((node) => {
-        if (hiddenTypes.has(node.data("deviceType"))) node.hide();
-        else node.show();
-      });
-      cy.edges().forEach((edge) => {
-        if (edge.source().visible() && edge.target().visible()) edge.show();
-        else edge.hide();
-      });
-    });
-  }
-
-  function setPlacing(active) {
-    holder.classList.toggle("is-placing", active);
-  }
-
-  cy.on("dragfree", "node", (event) => {
-    const position = event.target.position();
-    markMoved(event.target.id(), position.x, position.y);
-    document.dispatchEvent(
-      new CustomEvent("netmap:node-moved", {
-        detail: { id: event.target.id(), x: position.x, y: position.y },
-      }),
-    );
-  });
-
-  cy.on("tap", "node", (event) => {
-    document.dispatchEvent(
-      new CustomEvent("netmap:select-node", { detail: event.target.data("record") }),
-    );
-  });
-
-  cy.on("tap", "edge", (event) => {
-    document.dispatchEvent(
-      new CustomEvent("netmap:select-link", { detail: event.target.data("record") }),
-    );
-  });
-
-  cy.on("tap", (event) => {
-    if (event.target === cy) {
-      const pointer = event.originalEvent;
-      document.dispatchEvent(
-        new CustomEvent("netmap:canvas-tap", {
-          detail: modelPosition(pointer.clientX, pointer.clientY),
-        }),
-      );
+  function refreshGrid() {
+    tip.hidden = true;
+    const zoom = cy.zoom();
+    if (compact !== (zoom < 0.68)) {
+      compact = !compact;
+      cy.nodes().toggleClass("compact", compact);
     }
-  });
+    const step = 24 * zoom * 2 ** -Math.floor(Math.log2(zoom) + 0.5);
+    const { x, y } = cy.pan();
+    container.style.backgroundSize = `${step}px ${step}px`;
+    container.style.backgroundPosition = `${x % step - step / 2}px ${y % step - step / 2}px`;
+    zoomLevel.textContent = zoom < 0.01 ? "<1%" : `${Math.round(zoom * 100)}%`;
+  }
 
-  document.getElementById("zoom-in").addEventListener("click", () => zoomBy(1.25));
-  document.getElementById("zoom-out").addEventListener("click", () => zoomBy(0.8));
-  document.getElementById("zoom-fit").addEventListener("click", fitView);
-  saveButton.addEventListener("click", () => savePositions());
-  autosaveToggle.addEventListener("change", () => {
-    updateSaveControls();
-    scheduleAutosave();
-  });
+  cy.on("viewport", refreshGrid);
+  function hideTip() {
+    tip.hidden = true;
+    container.classList.remove("over-element");
+  }
 
-  new ResizeObserver(() => cy.resize()).observe(holder);
-
-  window.addEventListener("beforeunload", (event) => {
-    if (dirty.size > 0) {
-      event.preventDefault();
-      event.returnValue = "";
-    }
+  cy.on("mouseover", "node, edge", (event) => {
+    const el = event.target;
+    const data = el.data("record");
+    container.classList.add("over-element");
+    if (event.originalEvent?.buttons || !event.renderedPosition) return;
+    const ends = () => `${el.source().data("name")} — ${el.target().data("name")}`;
+    tip.querySelector("strong").textContent = el.isNode() ? data.name : data.label || ends();
+    tip.querySelector("span").textContent = el.isNode()
+      ? [config.types[data.device_type], data.ip_address].filter(Boolean).join(" · ")
+      : data.label ? ends() : config.linkTypes[data.connection_type];
+    tip.hidden = false;
+    const { x, y } = event.renderedPosition;
+    const left = x + tip.offsetWidth + 26 > cy.width() ? x - tip.offsetWidth - 16 : x + 16;
+    tip.style.left = `${Math.max(4, left)}px`;
+    tip.style.top = `${Math.max(4, y - tip.offsetHeight - 14)}px`;
   });
+  cy.on("mouseout remove", "node, edge", hideTip);
+  container.addEventListener("mousedown", hideTip, true);
+  container.addEventListener("mouseleave", hideTip);
+  document.getElementById("zoom-in").onclick = () => zoomBy(1.25);
+  document.getElementById("zoom-out").onclick = () => zoomBy(0.8);
+  zoomLevel.onclick = () => zoomBy(1 / cy.zoom());
+  new ResizeObserver(() => cy.resize()).observe(container);
+  refreshGrid();
 
   return {
-    cy,
-    load,
-    savePositions,
-    fitView,
-    zoomBy,
-    markMoved,
-    graph: () => graph,
-    config: () => config,
-    dirtyCount: () => dirty.size,
-    detailUrl: (template, objectId) => template.replace(URL_SENTINEL, objectId),
-    modelPosition,
-    addNodeRecord,
-    addLinkRecord,
-    removeElement,
-    updateNodeRecord,
-    updateLinkRecord,
-    selectElement,
-    clearSelection,
-    panToElement,
-    applyTypeFilter,
-    setPlacing,
+    cy, container, add, update, filter, pick, modelPosition, center, fit, focus, revealSelection, zoomBy,
+    selected: () => cy.$(".picked"),
+    graph: () => ({ nodes: cy.nodes().map(snapshot), links: cy.edges().map(snapshot) }),
+    remove: (ids) => cy.batch(() => ids.forEach((id) => cy.getElementById(id).remove())),
   };
 }
-
-async function startCanvas() {
-  const config = readCanvasConfig();
-  if (!config) return;
-  const canvas = createCanvas(config, readPalette());
-  window.NetMapCanvas = canvas;
-  try {
-    await canvas.load();
-  } catch (error) {
-    NetMapUi.toast(error.message || "Не удалось загрузить карту.", "error");
-  }
-}
-
-startCanvas();

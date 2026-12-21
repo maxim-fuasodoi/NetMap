@@ -1,237 +1,153 @@
 {% extends "base.html" %}
 {% load static %}
 {% block title %}{{ map_obj.name }} — NetMapX{% endblock %}
-{% block shell_class %}app-shell--canvas{% endblock %}
-
+{% block shell_class %}editor{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{% static 'maps/css/editor.css' %}">{% endblock %}
 {% block nav %}
-<nav class="tool-nav">
-  <canvas class="app-background app-background--dark nav-background" aria-hidden="true"></canvas>
-
-  <a class="nav-brand" href="{% url 'maps:list' %}">
-    <span class="brand-mark">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-        <circle cx="6" cy="7" r="2.4"/><circle cx="18" cy="7" r="2.4"/><circle cx="12" cy="18" r="2.4"/>
-        <path d="M8.4 7h7.2M7.4 9.2l3.3 6.4M16.6 9.2l-3.3 6.4"/>
-      </svg>
-    </span>
-    <span class="nav-brand-name">NetMapX</span>
+<header class="topbar editor-bar">
+  <a class="back-link" href="{% url 'maps:list' %}" aria-label="Мои карты" title="Мои карты">
+    {% include "includes/icon.html" with icon="back" %}
+    <img src="{% static 'maps/img/mark.svg' %}" width="34" height="34" alt="NetMapX">
   </a>
-
-  <section class="sidebar-section">
-    <h2 class="section-title">Узлы</h2>
-    <div class="palette" id="node-palette">
-      {% for value, label in device_types %}
-        <button class="palette-item" type="button" draggable="true"
-                data-brush="node" data-device-type="{{ value }}">
-          <span class="palette-icon">
-            {% with icon_path='maps/img/nodes/'|add:value|add:'.svg' %}
-              <img src="{% static icon_path %}" alt="">
-            {% endwith %}
-          </span>
-          {{ label }}
-        </button>
-      {% endfor %}
-    </div>
-    <p class="palette-hint">Перетащите на поле или выберите и кликните</p>
-  </section>
-
-  <section class="sidebar-section">
-    <h2 class="section-title">Связи</h2>
-    <div class="palette" id="link-palette">
-      {% for value, label in connection_types %}
-        <button class="palette-item" type="button"
-                data-brush="link" data-connection-type="{{ value }}">
-          <span class="link-sample{% if value == 'wireless' %} link-sample--wireless{% elif value == 'other' %} link-sample--other{% endif %}"></span>
-          {{ label }}
-        </button>
-      {% endfor %}
-    </div>
-  </section>
-
-  <section class="sidebar-section">
-    <h2 class="section-title">Фильтр типов</h2>
-    {% for value, label in device_types %}
-      <label class="sidebar-check">
-        <input class="form-check-input" type="checkbox" checked data-filter-type="{{ value }}">
-        <span class="form-check-label">{{ label }}</span>
-      </label>
-    {% endfor %}
-    <button class="btn btn-ghost--dark btn-sm" type="button" id="filter-reset">Сброс</button>
-  </section>
-
-  <section class="sidebar-section">
-    <h2 class="section-title">Сохранение</h2>
-    <label class="sidebar-check form-switch">
-      <input class="form-check-input" type="checkbox" role="switch" id="autosave-toggle">
-      <span class="form-check-label">Автосохранение</span>
-    </label>
-  </section>
-
-  <span class="nav-spacer"></span>
-
-  <div class="nav-user">
-    <span class="user-avatar">{{ user.username|first|upper }}</span>
-    <span class="nav-user-name">{{ user.username }}</span>
-    <form class="nav-logout" method="post" action="{% url 'logout' %}">
-      {% csrf_token %}
-      <button class="btn btn-ghost btn-ghost--dark btn-sm w-100" type="submit">Выйти</button>
-    </form>
+  <h1 title="{{ map_obj.name }}">{{ map_obj.name }}</h1>
+  <div class="search" id="dock-search">
+    {% include "includes/icon.html" with icon="find" %}
+    <input id="node-search" type="search" placeholder="Название или IP" aria-label="Поиск узлов" autocomplete="off"
+           role="combobox" aria-expanded="false" aria-controls="search-results" aria-autocomplete="list">
+    <kbd>Ctrl F</kbd>
+    <div id="search-results" role="listbox" aria-label="Результаты поиска" hidden></div>
   </div>
-</nav>
+  <div class="history-tools">
+    <button class="icon-btn" id="undo-button" type="button" disabled title="Отменить (Ctrl+Z)" aria-label="Отменить">{% include "includes/icon.html" with icon="undo" %}</button>
+    <button class="icon-btn" id="redo-button" type="button" disabled title="Повторить (Ctrl+Y)" aria-label="Повторить">{% include "includes/icon.html" with icon="redo" %}</button>
+  </div>
+  <span id="save-status" role="status" title="Состояние записи расположения узлов">Загрузка…</span>
+  <button type="button" id="save-positions" class="btn" title="Сохранить расположение (Ctrl+S)" disabled>
+    {% include "includes/icon.html" with icon="save" %}<span>Сохранить</span>
+  </button>
+  {% include "includes/account.html" %}
+</header>
 {% endblock %}
-
 {% block content %}
-<div class="canvas-area">
-  <div class="canvas-holder" id="canvas-holder">
-    <div class="canvas-graph" id="cy"></div>
-
-    <div class="canvas-empty" id="canvas-empty" hidden>
-      <div class="empty-state">
-        <span class="empty-icon">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-            <circle cx="6" cy="7" r="2.4"/><circle cx="18" cy="7" r="2.4"/><circle cx="12" cy="18" r="2.4"/>
-            <path d="M8.4 7h7.2M7.4 9.2l3.3 6.4M16.6 9.2l-3.3 6.4"/>
-          </svg>
-        </span>
-        <h3 class="empty-title">Карта пуста</h3>
-        <p class="empty-text">Выберите устройство на панели слева и кликните по полю, чтобы добавить первый узел.</p>
-        <button class="btn btn-primary" type="button"
-                data-brush="node" data-device-type="computer">Добавить узел</button>
-      </div>
-    </div>
-
-    <div class="brush-hint" id="brush-hint" hidden></div>
-
-    <div class="canvas-dock-top">
-      <div class="dock-group">
-        <div class="dock-search" id="dock-search">
-          <button class="btn btn-ghost btn-icon" type="button" id="search-toggle"
-                  aria-label="Поиск" title="Поиск">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-              <circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>
-            </svg>
+<aside class="tools" aria-label="Инструменты">
+  <div class="tools-scroll">
+    <section>
+      <h2>Устройства</h2>
+      <div id="node-palette">
+        {% for value, label, short in palette %}
+          <button type="button" class="tool-node" data-brush="node" data-device-type="{{ value }}"
+                  draggable="true" aria-label="{{ label }}" aria-pressed="false" title="{{ label }} — выберите или перетащите на поле">
+            {% with path='maps/img/nodes/'|add:value|add:'.svg' %}<img src="{% static path %}" alt="" draggable="false">{% endwith %}
+            {{ short }}
           </button>
-          <div class="search-input-wrap">
-            <input type="search" class="form-control" id="node-search"
-                   placeholder="Название или IP" aria-label="Поиск узлов">
-          </div>
-        </div>
-        <button class="btn btn-ghost btn-icon" type="button" id="undo-button" disabled
-                aria-label="Отменить" title="Отменить">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>
-          </svg>
-        </button>
-        <button class="btn btn-primary btn-icon" type="button" id="save-positions" disabled
-                aria-label="Сохранить расположение" title="Сохранить расположение">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/>
-            <path d="M17 21v-8H7v8M7 3v5h8"/>
-          </svg>
-          <span class="counter-badge save-badge" id="save-count" hidden>0</span>
-        </button>
+        {% endfor %}
       </div>
-    </div>
-
-    <div class="canvas-dock-zoom">
-      <div class="zoom-cluster">
-        <button class="btn btn-ghost btn-zoom" type="button" id="zoom-in" title="Приблизить">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-            <path d="M12 5v14M5 12h14"/>
-          </svg>
-        </button>
-        <button class="btn btn-ghost btn-zoom" type="button" id="zoom-out" title="Отдалить">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-            <path d="M5 12h14"/>
-          </svg>
-        </button>
-        <button class="btn btn-ghost btn-zoom" type="button" id="zoom-fit" title="Показать всю схему">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3"/>
-          </svg>
-        </button>
+    </section>
+    <section>
+      <h2>Соединения</h2>
+      <div id="link-palette">
+        {% for value, label in connection_types %}
+          <button class="tool-link" type="button" data-brush="link" data-connection-type="{{ value }}" aria-pressed="false" title="{{ label }} соединение — выберите два узла">
+            <span class="sample {{ value }}"></span>{{ label }}
+          </button>
+        {% endfor %}
       </div>
-    </div>
-
-    <aside class="props-card" id="props-card" hidden>
-      <div class="props-card-head">
-        <span class="props-title" id="props-kind"></span>
-        <button class="btn btn-ghost btn-icon btn-icon--sm" type="button" id="props-close" aria-label="Закрыть свойства">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-            <path d="M6 6l12 12M18 6 6 18"/>
-          </svg>
-        </button>
-      </div>
-      <div class="props-card-body" id="props-body">
-        <form id="node-form" hidden>
-          <div class="field-group">
-            <label class="form-label" for="node-name">Название</label>
-            <input class="form-control" type="text" id="node-name" name="name" maxlength="100" autocomplete="off">
-            <div class="invalid-feedback"></div>
-          </div>
-          <div class="field-group">
-            <label class="form-label" for="node-device-type">Тип устройства</label>
-            <select class="form-select" id="node-device-type" name="device_type">
-              {% for value, label in device_types %}
-                <option value="{{ value }}">{{ label }}</option>
-              {% endfor %}
-            </select>
-            <div class="invalid-feedback"></div>
-          </div>
-          <div class="field-group">
-            <label class="form-label" for="node-ip">IP-адрес</label>
-            <input class="form-control mono" type="text" id="node-ip" name="ip_address" placeholder="Например, 192.168.1.10" autocomplete="off">
-            <div class="invalid-feedback"></div>
-          </div>
-          <div class="field-group">
-            <label class="form-label" for="node-description">Описание</label>
-            <textarea class="form-control" id="node-description" name="description" rows="3" maxlength="2000"></textarea>
-            <div class="invalid-feedback"></div>
-          </div>
-          <div class="field-group">
-            <span class="props-meta" id="node-coords"></span>
-          </div>
-          <div class="props-actions">
-            <button class="btn btn-primary btn-sm" type="submit">Сохранить</button>
-            <button class="btn btn-danger btn-sm" type="button" id="node-delete">Удалить</button>
-          </div>
-        </form>
+    </section>
+  </div>
+  <div class="tools-footer">
+    <label class="save-switch form-switch">
+      Автосохранение
+      <input class="form-check-input" type="checkbox" role="switch" id="autosave-toggle" title="Сохранять расположение автоматически">
+    </label>
+    <button id="help-open" type="button">{% include "includes/icon.html" with icon="keyboard" %} Управление <kbd>?</kbd></button>
+  </div>
+</aside>
+<div class="canvas-holder" id="canvas-holder">
+  <div id="cy" tabindex="0" role="application" aria-label="Схема сети. Управление — клавиша вопросительного знака"></div>
+  <div id="rubber-band" hidden></div>
+  <div id="object-tip" hidden><strong></strong><span></span></div>
+  <svg id="link-guide" width="100%" height="100%" hidden><line/></svg>
+  <div id="map-loading" class="center-message" role="status">Загрузка карты…</div>
+  <div id="canvas-empty" class="center-message" hidden>
+    <img src="{% static 'maps/img/nodes/computer.svg' %}" width="76" height="76" alt="">
+    <h2>Карта пуста</h2>
+    <p>Перетащите устройство с панели слева или добавьте первый компьютер.</p>
+    <button class="btn btn-primary" type="button" id="add-first">{% include "includes/icon.html" with icon="plus" %} Добавить узел</button>
+  </div>
+  <div id="no-visible" class="center-message" hidden>
+    <h2>Все узлы скрыты</h2>
+    <button type="button" class="btn btn-ghost" data-reset>Сбросить фильтр</button>
+  </div>
+  <div class="filters">
+    <button id="legend-toggle" class="float-button" type="button" aria-expanded="false" aria-controls="legend">
+      {% include "includes/icon.html" with icon="filter" %} Фильтр и легенда <span id="hidden-count" hidden></span>
+    </button>
+    <aside id="legend" class="float-panel" hidden>
+      <div class="panel-title"><h2>Типы устройств</h2><button class="text-btn" type="button" id="filter-reset" data-reset>Сбросить</button></div>
+      {% for value, label in device_types %}
+        <label class="filter-type">
+          <input type="checkbox" class="form-check-input" checked data-filter-type="{{ value }}">
+          {% with path='maps/img/nodes/'|add:value|add:'.svg' %}<img src="{% static path %}" alt="">{% endwith %}
+          {{ label }}<span class="mono">0</span>
+        </label>
+      {% endfor %}
+      <div class="legend-lines">
+        {% for value, label in connection_types %}
+          <span><i class="sample {{ value }}"></i>{{ label }}</span>
+        {% endfor %}
       </div>
     </aside>
-
-    <div class="legend" id="legend">
-      <button class="legend-toggle" type="button" id="legend-toggle" aria-expanded="false">
-        Легенда
-        <svg class="legend-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="m6 9 6 6 6-6"/>
-        </svg>
-      </button>
-      <div class="legend-collapse">
-        <div class="legend-inner">
-          <div class="legend-grid">
-            {% for value, label in device_types %}
-              <span class="legend-item">
-                <span class="legend-swatch device-{{ value }}"></span>{{ label }}
-              </span>
-            {% endfor %}
-          </div>
-          <div class="legend-lines">
-            {% for value, label in connection_types %}
-              <span class="legend-item">
-                <span class="link-sample{% if value == 'wireless' %} link-sample--wireless{% elif value == 'other' %} link-sample--other{% endif %}"></span>{{ label }}
-              </span>
-            {% endfor %}
-          </div>
-        </div>
-      </div>
-    </div>
   </div>
+  <div class="brush-hint" id="brush-hint" hidden>
+    <span></span><button type="button" id="cancel-brush" aria-label="Отмена">Esc</button>
+  </div>
+  <div class="zoom-tools">
+    <button type="button" class="icon-btn" id="zoom-out" title="Отдалить (−)" aria-label="Отдалить">{% include "includes/icon.html" with icon="minus" %}</button>
+    <button type="button" class="mono" id="zoom-level" title="Масштаб 100%">100%</button>
+    <button type="button" class="icon-btn" id="zoom-in" title="Приблизить (+)" aria-label="Приблизить">{% include "includes/icon.html" with icon="plus" %}</button>
+    <button type="button" class="icon-btn" id="zoom-fit" title="Показать всю схему (F)" aria-label="Показать всю схему">{% include "includes/icon.html" with icon="fit" %}</button>
+  </div>
+  <div class="overview">
+    <canvas id="overview-map" width="400" height="240" aria-label="Обзор схемы" hidden></canvas>
+    <button class="float-button" type="button" id="overview-toggle" aria-expanded="false" title="Мини-карта (M)">
+      {% include "includes/icon.html" with icon="map" %} Обзор
+    </button>
+  </div>
+  {% include "maps/properties.html" %}
 </div>
-
+<footer class="statusline">
+  <span title="Видимые узлы">{% include "includes/icon.html" with icon="node" %} Узлы <b id="node-count">0</b></span>
+  <span title="Видимые связи">{% include "includes/icon.html" with icon="link" %} Связи <b id="link-count">0</b></span>
+  <span class="mouse-hint">ЛКМ — рамка · Ctrl + ЛКМ — выбор · ПКМ — перемещение поля</span>
+  <span id="cursor-position" class="mono"></span>
+</footer>
 {{ canvas_config|json_script:"canvas-config" }}
 {% endblock %}
-
+{% block modals %}
+<dialog id="shortcuts" aria-labelledby="help-title">
+  <div class="panel-title"><h2 id="help-title">Управление</h2><button class="icon-btn" type="button" id="help-close" aria-label="Закрыть">{% include "includes/icon.html" with icon="close" %}</button></div>
+  <dl>
+    <dt>Выделить рамкой</dt><dd>ЛКМ на поле</dd>
+    <dt>Переместить узел или группу</dt><dd>ЛКМ на узле</dd>
+    <dt>Добавить к выбору или убрать</dt><dd>Ctrl + ЛКМ</dd>
+    <dt>Поставить узел и оставить кисть</dt><dd>Ctrl + ЛКМ</dd>
+    <dt>Переместить поле</dt><dd>ПКМ</dd>
+    <dt>Изменить масштаб</dt><dd>Колесо или + / −</dd>
+    <dt>Показать всю схему</dt><dd>F</dd>
+    <dt>Мини-карта</dt><dd>M</dd>
+    <dt>Найти устройство</dt><dd>Ctrl + F</dd>
+    <dt>Выделить видимые устройства</dt><dd>Ctrl + A</dd>
+    <dt>Копировать / вставить узлы</dt><dd>Ctrl + C / Ctrl + V</dd>
+    <dt>Сохранить расположение</dt><dd>Ctrl + S</dd>
+    <dt>Отменить / повторить действие</dt><dd>Ctrl + Z / Ctrl + Y</dd>
+    <dt>Изменить название или подпись</dt><dd>F2</dd>
+    <dt>Удалить выбранное</dt><dd>Delete</dd>
+    <dt>Отменить инструмент или выбор</dt><dd>Esc</dd>
+    <dt>Показать управление</dt><dd>?</dd>
+  </dl>
+</dialog>
+{% endblock %}
 {% block scripts %}
 <script src="{% static 'vendor/cytoscape/cytoscape.min.js' %}"></script>
-<script src="{% static 'maps/js/canvas.js' %}"></script>
+<script type="module" src="{% static 'maps/js/editor.js' %}"></script>
 {% endblock %}

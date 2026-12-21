@@ -1,0 +1,22 @@
+name: netmapx
+
+services:
+  netmap:
+    image: ${NETMAP_IMAGE:-netmapx:1.0.0}
+    ports:
+      - "127.0.0.1:${NETMAP_PORT:-8443}:8443"
+    environment:
+      NETMAP_DEMO: ${NETMAP_DEMO:-1}
+    volumes:
+      - netmap-data:/app/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    restart: unless-stopped
+
+volumes:
+  netmap-data:

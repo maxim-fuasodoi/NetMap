@@ -77,7 +77,7 @@ def test_create_node_rejects_bad_coordinates(user, network_map, value):
 def test_create_node_rejects_unknown_device_type(user, network_map):
     with pytest.raises(ValidationError) as error:
         services.create_node(
-            user, network_map.id, node_id=uuid.uuid4(), **node_payload(device_type="printer")
+            user, network_map.id, node_id=uuid.uuid4(), **node_payload(device_type="unknown")
         )
     assert "device_type" in error.value.message_dict
 

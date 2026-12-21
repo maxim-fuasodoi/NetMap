@@ -21,9 +21,12 @@ def test_self_loop_rejected(network_map, nodes):
         Link.objects.create(id=uuid.uuid4(), map=network_map, node_a=node, node_b=node)
 
 
-def test_duplicate_pair_rejected(network_map, nodes):
+@pytest.mark.parametrize("reverse", [True, False])
+def test_duplicate_pair_rejected(network_map, nodes, reverse):
     first, second = sorted(nodes[:2], key=lambda node: str(node.id))
     Link.objects.create(id=uuid.uuid4(), map=network_map, node_a=first, node_b=second)
+    if reverse:
+        first, second = second, first
     with pytest.raises(IntegrityError), transaction.atomic():
         Link.objects.create(id=uuid.uuid4(), map=network_map, node_a=first, node_b=second)
 

@@ -1,0 +1,7 @@
+<div class="account">
+  <span class="account-name" title="{{ user.username }}">{{ user.username }}</span>
+  <form method="post" action="{% url 'logout' %}">
+    {% csrf_token %}
+    <button class="icon-btn" type="submit" title="Выйти" aria-label="Выйти">{% include "includes/icon.html" with icon="exit" %}</button>
+  </form>
+</div>

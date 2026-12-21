@@ -1,0 +1,74 @@
+<aside class="float-panel" id="props-card" aria-label="Свойства" hidden>
+  <div class="panel-title">
+    <h2 id="props-kind"></h2>
+    <button type="button" class="icon-btn" id="props-close" aria-label="Закрыть свойства" title="Закрыть (Esc)">{% include "includes/icon.html" with icon="close" %}</button>
+  </div>
+  <form id="node-form" hidden>
+    <div class="field-group">
+      <label class="form-label" for="node-name">Название</label>
+      <input class="form-control" id="node-name" name="name" maxlength="100" required autocomplete="off">
+      <div class="invalid-feedback"></div>
+    </div>
+    <div class="field-group">
+      <label class="form-label" for="node-device-type">Тип устройства</label>
+      <select class="form-select" id="node-device-type" name="device_type">
+        {% for value,label in device_types %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+      </select>
+      <div class="invalid-feedback"></div>
+    </div>
+    <div class="field-group">
+      <label class="form-label" for="node-ip">IP-адрес</label>
+      <input class="form-control mono" id="node-ip" name="ip_address" placeholder="IPv4 или IPv6" autocomplete="off" maxlength="45">
+      <div class="invalid-feedback"></div>
+    </div>
+    <div class="field-group">
+      <label class="form-label" for="node-description">Описание</label>
+      <textarea class="form-control" id="node-description" name="description" rows="3" maxlength="2000"></textarea>
+      <div class="invalid-feedback"></div>
+    </div>
+    <div id="node-coords" class="mono"></div>
+    <div class="form-actions">
+      <button class="btn btn-primary" type="submit">Применить</button>
+      <button class="icon-btn danger" id="node-delete" title="Удалить узел" aria-label="Удалить узел" type="button" data-delete>{% include "includes/icon.html" with icon="delete" %}</button>
+    </div>
+  </form>
+  <form id="link-form" hidden>
+    <div class="field-group">
+      <label class="form-label" for="link-label">Подпись</label>
+      <input class="form-control" id="link-label" name="label" maxlength="100" autocomplete="off">
+      <div class="invalid-feedback"></div>
+    </div>
+    <div class="field-group">
+      <label class="form-label" for="link-type">Тип соединения</label>
+      <select class="form-select" id="link-type" name="connection_type">
+        {% for value,label in connection_types %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+      </select>
+      <div class="invalid-feedback"></div>
+    </div>
+    <div class="field-group">
+      <label class="form-label" for="node-a">Первое устройство</label>
+      <select class="form-select" id="node-a" name="node_a" required></select>
+      <div class="invalid-feedback"></div>
+    </div>
+    <div class="field-group">
+      <label class="form-label" for="node-b">Второе устройство</label>
+      <select class="form-select" id="node-b" name="node_b" required></select>
+      <div class="invalid-feedback"></div>
+    </div>
+    <div class="field-group">
+      <label class="form-label" for="link-description">Описание</label>
+      <textarea class="form-control" id="link-description" name="description" rows="3" maxlength="2000"></textarea>
+      <div class="invalid-feedback"></div>
+    </div>
+    <div class="form-actions">
+      <button class="btn btn-primary" type="submit">Применить</button>
+      <button class="icon-btn danger" id="link-delete" title="Удалить связь" aria-label="Удалить связь" type="button" data-delete>{% include "includes/icon.html" with icon="delete" %}</button>
+    </div>
+  </form>
+  <div id="props-draft" role="status" hidden>Изменения ещё не применены</div>
+  <div id="group-props" hidden>
+    <p id="group-summary"></p>
+    <p class="muted">Перетащите любой выбранный узел, чтобы переместить группу.</p>
+    <button class="btn btn-ghost danger" type="button" data-delete>{% include "includes/icon.html" with icon="delete" %} Удалить выбранные</button>
+  </div>
+</aside>

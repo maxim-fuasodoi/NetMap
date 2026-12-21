@@ -15,13 +15,19 @@ function csrfToken() {
 }
 
 async function readPayload(response) {
-  const text = await response.text();
-  if (!text) return {};
-  try {
-    return JSON.parse(text);
-  } catch {
-    return { error: `Сервер вернул неожиданный ответ (${response.status}).` };
+  if ([401, 403].includes(response.status)) {
+    throw new ApiError("Сеанс истёк. Войдите в систему ещё раз.", response.status);
   }
+  if (!response.headers.get("content-type")?.includes("application/json")) {
+    throw new ApiError(`Сервер вернул неожиданный ответ (${response.status}).`, response.status);
+  }
+  try {
+    const data = await response.json();
+    if (data && typeof data === "object" && !Array.isArray(data)) return data;
+  } catch {
+    throw new ApiError("Ответ сервера повреждён.", response.status);
+  }
+  throw new ApiError("Пустой ответ сервера.", response.status);
 }
 
 async function request(method, url, body) {
@@ -34,6 +40,8 @@ async function request(method, url, body) {
       method,
       headers,
       credentials: "same-origin",
+      redirect: "error",
+      signal: AbortSignal.timeout(20000),
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {
@@ -43,7 +51,7 @@ async function request(method, url, body) {
   const payload = await readPayload(response);
   if (!response.ok) {
     throw new ApiError(
-      payload.error ?? "Не удалось выполнить запрос.",
+      payload.error ?? Object.values(payload.errors ?? {})[0] ?? "Не удалось выполнить запрос.",
       response.status,
       payload.errors,
     );

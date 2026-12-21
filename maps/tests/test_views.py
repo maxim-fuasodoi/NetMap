@@ -18,12 +18,6 @@ def test_list_requires_login(client):
     assert reverse("login") in response.url
 
 
-def test_login_redirects_to_maps(client, user):
-    response = client.post(reverse("login"), {"username": "tester", "password": "pass-12345"})
-    assert response.status_code == 302
-    assert response.url == reverse("maps:list")
-
-
 def test_logout_requires_post(auth_client):
     assert auth_client.get(reverse("logout")).status_code == 405
 

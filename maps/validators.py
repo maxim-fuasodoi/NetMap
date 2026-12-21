@@ -1,6 +1,7 @@
 # Проверки длин текста, координат, IP и идентификаторов
 
 import math
+import sys
 from uuid import UUID
 
 from django.core.exceptions import ValidationError
@@ -32,7 +33,7 @@ def validate_description(value: str) -> None:
 def validate_coordinate(value: float) -> None:
     if isinstance(value, bool) or not isinstance(value, int | float):
         raise ValidationError("Координата должна быть числом.", code="invalid")
-    if not math.isfinite(value):
+    if abs(value) > sys.float_info.max or not math.isfinite(value):
         raise ValidationError("Координата должна быть конечным числом.", code="not_finite")
 
 

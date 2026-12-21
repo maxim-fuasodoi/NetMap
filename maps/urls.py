@@ -18,5 +18,7 @@ urlpatterns = [
     path("api/maps/<uuid:map_id>/links/", api.link_create, name="api-link-create"),
     path("api/links/<uuid:link_id>/", api.link_detail, name="api-link-detail"),
     path("api/maps/<uuid:map_id>/positions/", api.positions, name="api-positions"),
+    path("api/maps/<uuid:map_id>/delete-nodes/", api.delete_nodes, name="api-delete-nodes"),
+    path("api/maps/<uuid:map_id>/restore-nodes/", api.restore_nodes, name="api-restore-nodes"),
     path("api/maps/<uuid:map_id>/restore-node/", api.restore_node, name="api-restore-node"),
 ]

@@ -1,4 +1,4 @@
-"""Запуск одной командой: venv, зависимости, вендор, бэкап, миграции, сервер, браузер."""
+# Локальный запуск
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ from contextlib import closing
 from datetime import datetime
 from pathlib import Path
 
-from netmap.settings.base import env_int
+from netmap.settings.base import env, env_int
 
 BASE_DIR = Path(__file__).resolve().parent
 VENV_DIR = BASE_DIR / "venv"
@@ -27,8 +27,7 @@ DB_FILE = DATA_DIR / "db.sqlite3"
 BACKUP_DIR = DATA_DIR / "backups"
 ENV_FILE = BASE_DIR / ".env"
 ENV_EXAMPLE = BASE_DIR / ".env.example"
-REQUIREMENTS = ("requirements.txt", "requirements-dev.txt")
-SEED_COMMAND = BASE_DIR / "maps" / "management" / "commands" / "seed_demo.py"
+REQUIREMENTS = ("requirements.txt",)
 FETCH_SCRIPT = BASE_DIR / "tools" / "fetch_vendor.py"
 REQUIRED_ASSETS = (
     "static/vendor/bootstrap/bootstrap.min.css",
@@ -86,7 +85,7 @@ def install_dependencies() -> None:
             "install",
             "--disable-pip-version-check",
             "-r",
-            str(BASE_DIR / "requirements-dev.txt"),
+            str(BASE_DIR / "requirements.txt"),
         ],
         check=True,
         cwd=BASE_DIR,
@@ -127,23 +126,6 @@ def backup_database() -> None:
     log(f"резервная копия БД: {target.name}")
 
 
-def child_env() -> dict[str, str]:
-    return {
-        **os.environ,
-        "PYTHONUNBUFFERED": "1",
-        "DJANGO_SETTINGS_MODULE": os.environ.get("DJANGO_SETTINGS_MODULE", "netmap.settings.dev"),
-    }
-
-
-def manage(*args: str) -> None:
-    subprocess.run(
-        [sys.executable, "-u", "manage.py", *args],
-        check=True,
-        cwd=BASE_DIR,
-        env=child_env(),
-    )
-
-
 def pick_port(preferred: int) -> int:
     for port in range(preferred, preferred + PORT_RANGE):
         with socket.socket() as probe:
@@ -154,30 +136,30 @@ def pick_port(preferred: int) -> int:
         if port != preferred:
             log(f"порт {preferred} занят, используется {port}")
         return port
-    raise SystemExit("Не найден свободный порт в диапазоне 8000-8009.")
+    raise SystemExit(f"Нет свободных портов: {preferred}–{preferred + PORT_RANGE - 1}.")
 
 
 def wait_until_ready(url: str, attempts: int = 60) -> bool:
+    from netmap.tls import local_context
+
+    cert = Path(env("NETMAP_TLS_CERT") or DATA_DIR / "localhost.crt")
     for _ in range(attempts):
         try:
-            urllib.request.urlopen(url, timeout=1)
-        except urllib.error.HTTPError:
-            return True
+            with urllib.request.urlopen(url, timeout=1, context=local_context(cert)) as page:
+                return page.status == 200
         except (urllib.error.URLError, OSError):
             time.sleep(0.5)
-        else:
-            return True
     return False
 
 
 def serve(port: int, open_browser: bool) -> int:
-    url = f"http://127.0.0.1:{port}/"
+    url = f"https://127.0.0.1:{port}/"
     log(f"сервер: {url}  (остановка — Ctrl+C)")
 
     server = subprocess.Popen(
-        [sys.executable, "-u", "manage.py", "runserver", f"127.0.0.1:{port}", "--noreload"],
+        [sys.executable, "-u", "server.py"],
         cwd=BASE_DIR,
-        env=child_env(),
+        env={**os.environ, "NETMAP_PORT": str(port), "NETMAP_BIND": "127.0.0.1"},
     )
     try:
         if open_browser and wait_until_ready(url):
@@ -202,10 +184,7 @@ def main() -> int:
     ensure_env()
     ensure_vendor()
     backup_database()
-    manage("migrate", "--noinput")
-    if SEED_COMMAND.exists():
-        manage("seed_demo")
-    return serve(pick_port(env_int("NETMAP_PORT", 8000)), not args.no_browser)
+    return serve(pick_port(env_int("NETMAP_PORT", 8443)), not args.no_browser)
 
 
 if __name__ == "__main__":

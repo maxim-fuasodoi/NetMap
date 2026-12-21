@@ -7,7 +7,8 @@ from uuid import UUID
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
-from django.db.models import Count, Q, QuerySet
+from django.db.models import Count, OuterRef, Q, QuerySet, Subquery
+from django.db.models.functions import Coalesce
 
 from .models import ConnectionType, DeviceType, Link, Map, Node
 from .validators import (
@@ -46,7 +47,7 @@ def _validate_fields(values: dict[str, Any], rules: dict[str, Callable[[Any], No
 def _reject_unknown(data: dict[str, Any], allowed: set[str]) -> None:
     unknown = set(data) - allowed
     if unknown:
-        raise ValidationError({field: "Неизвестное поле." for field in sorted(unknown)})
+        raise ValidationError(dict.fromkeys(sorted(unknown), "Неизвестное поле."))
 
 
 def _touch_map(map_obj: Map) -> None:
@@ -57,6 +58,11 @@ def _ordered_pair(first: UUID, second: UUID) -> tuple[UUID, UUID]:
     return (first, second) if str(first) < str(second) else (second, first)
 
 
+def _check_node_ids(map_obj: Map, ids: list[UUID]) -> None:
+    if map_obj.links.filter(id__in=ids).exists():
+        raise ConflictError("Идентификатор узла уже занят связью на этой карте.")
+
+
 def _map_values(name: str, description: str) -> dict[str, str]:
     values = {"name": _clean_text(name), "description": _clean_text(description)}
     _validate_fields(values, {"name": validate_name, "description": validate_description})
@@ -64,9 +70,18 @@ def _map_values(name: str, description: str) -> dict[str, str]:
 
 
 def list_maps(user: User) -> QuerySet[Map]:
+    def count_for(model):
+        counts = (
+            model.objects.filter(map_id=OuterRef("pk"))
+            .order_by()
+            .values("map_id")
+            .annotate(total=Count("*"))
+            .values("total")
+        )
+        return Coalesce(Subquery(counts), 0)
+
     return Map.objects.filter(owner=user).annotate(
-        nodes_count=Count("nodes", distinct=True),
-        links_count=Count("links", distinct=True),
+        nodes_count=count_for(Node), links_count=count_for(Link)
     )
 
 
@@ -134,6 +149,8 @@ NODE_DEFAULTS: dict[str, Any] = {
 
 
 def _normalize_node_value(field: str, value: Any) -> Any:
+    if field in {"name", "description", "ip_address"} and not isinstance(value, str | None):
+        raise ValidationError({field: "Ожидался текст."})
     if field in {"name", "description"}:
         return _clean_text(value)
     if field == "ip_address":
@@ -167,6 +184,7 @@ def create_node(user: User, map_id: UUID, *, node_id: Any, **data: Any) -> Node:
     map_obj = get_map(user, map_id)
     values = _node_values(data, partial=False)
     identifier = parse_uuid(node_id)
+    _check_node_ids(map_obj, [identifier])
     try:
         node = Node.objects.create(id=identifier, map=map_obj, **values)
     except IntegrityError as error:
@@ -196,6 +214,20 @@ def delete_node(user: User, node_id: UUID) -> int:
     return counts.get("maps.Link", 0)
 
 
+@transaction.atomic
+def delete_nodes(user: User, map_id: UUID, ids: Any) -> tuple[int, int]:
+    map_obj = get_map(user, map_id)
+    if not isinstance(ids, list) or not ids:
+        raise ValidationError("Выберите хотя бы один узел.")
+    identifiers = {parse_uuid(value) for value in ids}
+    nodes = Node.objects.filter(map=map_obj, id__in=identifiers)
+    if nodes.count() != len(identifiers):
+        raise NotFoundError("Один из узлов не найден на этой карте.")
+    _, counts = nodes.delete()
+    _touch_map(map_obj)
+    return counts["maps.Node"], counts.get("maps.Link", 0)
+
+
 def _check_connection_type(value: Any) -> None:
     if value not in ConnectionType.values:
         raise ValidationError("Неизвестный тип соединения.", code="invalid_choice")
@@ -222,6 +254,8 @@ def _link_values(data: dict[str, Any], *, partial: bool) -> dict[str, Any]:
     for field in LINK_RULES:
         if field in data:
             raw = data[field]
+            if field != "connection_type" and not isinstance(raw, str | None):
+                raise ValidationError({field: "Ожидался текст."})
             values[field] = raw if field == "connection_type" else _clean_text(raw)
         elif not partial:
             values[field] = LINK_DEFAULTS[field]
@@ -271,6 +305,8 @@ def create_link(
     first, second = _resolve_pair(
         user, map_obj, _parse_endpoint(node_a, "node_a"), _parse_endpoint(node_b, "node_b")
     )
+    if map_obj.nodes.filter(id=identifier).exists():
+        raise ConflictError("Идентификатор связи уже занят узлом на этой карте.")
     try:
         link = Link.objects.create(
             id=identifier, map=map_obj, node_a=first, node_b=second, **values
@@ -349,7 +385,7 @@ def _restore_link(map_obj: Map, node: Node, existing_ids: set[UUID], item: Any) 
         second = parse_uuid(item.get("node_b"))
     except ValidationError:
         return None
-    if node.id not in {first, second} or first == second:
+    if node.id not in {first, second} or first == second or link_id in existing_ids:
         return None
     if first not in existing_ids or second not in existing_ids:
         return None
@@ -359,7 +395,10 @@ def _restore_link(map_obj: Map, node: Node, existing_ids: set[UUID], item: Any) 
     )
     low, high = _ordered_pair(first, second)
     try:
-        return Link.objects.create(id=link_id, map=map_obj, node_a_id=low, node_b_id=high, **values)
+        with transaction.atomic():
+            return Link.objects.create(
+                id=link_id, map=map_obj, node_a_id=low, node_b_id=high, **values
+            )
     except IntegrityError:
         return None
 
@@ -374,6 +413,7 @@ def restore_node(
     if not isinstance(links_data, list):
         raise ValidationError("Ожидался список связей.")
     node_id = parse_uuid(node_data.get("id"))
+    _check_node_ids(map_obj, [node_id])
     values = _node_values(
         {key: value for key, value in node_data.items() if key != "id"}, partial=False
     )
@@ -392,3 +432,45 @@ def restore_node(
             restored.append(link)
     _touch_map(map_obj)
     return node, restored, skipped
+
+
+@transaction.atomic
+def restore_nodes(
+    user: User, map_id: UUID, nodes: Any, links: Any
+) -> tuple[list[Node], list[Link]]:
+    map_obj = get_map(user, map_id)
+    if not isinstance(nodes, list) or not nodes or not isinstance(links, list):
+        raise ValidationError("Ожидались узлы и связи.")
+
+    restored = []
+    for item in nodes:
+        if not isinstance(item, dict):
+            raise ValidationError("Некорректный узел.")
+        values = _node_values({k: v for k, v in item.items() if k != "id"}, partial=False)
+        restored.append(Node(id=parse_uuid(item.get("id")), map=map_obj, **values))
+    _check_node_ids(map_obj, [node.id for node in restored])
+    try:
+        Node.objects.bulk_create(restored)
+    except IntegrityError as error:
+        raise ConflictError("Узел уже существует.") from error
+
+    ids = {node.id for node in restored}
+    available = set(map_obj.nodes.values_list("id", flat=True))
+    edges = []
+    for item in links:
+        if not isinstance(item, dict):
+            raise ValidationError("Некорректная связь.")
+        a, b = _ordered_pair(parse_uuid(item.get("node_a")), parse_uuid(item.get("node_b")))
+        if a == b or not {a, b} & ids or not {a, b} <= available:
+            raise ValidationError("Проверьте концы восстанавливаемой связи.")
+        link_id = parse_uuid(item.get("id"))
+        if link_id in available:
+            raise ConflictError("Идентификатор связи уже занят узлом на этой карте.")
+        values = _link_values({k: v for k, v in item.items() if k != "id"}, partial=False)
+        edges.append(Link(id=link_id, map=map_obj, node_a_id=a, node_b_id=b, **values))
+    try:
+        Link.objects.bulk_create(edges)
+    except IntegrityError as error:
+        raise ConflictError("Связь уже существует.") from error
+    _touch_map(map_obj)
+    return restored, edges
